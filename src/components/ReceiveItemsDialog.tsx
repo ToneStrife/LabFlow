@@ -34,7 +34,11 @@ import {
   FileText,
   X,
   Check,
+  FlaskConical,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useAbProducts } from "@/hooks/use-antibodies";
+import { abLabel, abNorm, type AbProduct } from "@/lib/antibodies";
 import { SupabaseRequestItem } from "@/data/types";
 import { useReceiveItems, useAggregatedReceivedItems } from "@/hooks/use-packing-slips";
 import { useSedeActiva } from "@/components/SedeContextProvider";
@@ -70,6 +74,10 @@ const receivedItemSchema = z.object({
       .min(0, { message: "La cantidad no puede ser negativa." })
   ),
   storageLocation: z.string().optional().nullable(),
+  // Solo para líneas que son anticuerpos de citometría
+  abLot: z.string().optional().nullable(),
+  abExpiresAt: z.string().optional().nullable(),
+  abSkip: z.boolean().optional(),
 });
 
 const receiveFormSchema = z.object({
@@ -106,6 +114,29 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
   const { sedeActiva } = useSedeActiva();
   const { data: aggregatedReceived, isLoading: isLoadingReceived } = useAggregatedReceivedItems(requestId);
   const receiveItemsMutation = useReceiveItems();
+  // Líneas del pedido que son anticuerpos de citometría: coinciden por número
+  // de catálogo con un producto del inventario de anticuerpos.
+  const { data: abProducts } = useAbProducts();
+  const abByItem = React.useMemo(() => {
+    const m = new Map<string, AbProduct>();
+    if (!abProducts) return m;
+    for (const item of requestItems ?? []) {
+      const cat = abNorm(item.catalog_number);
+      if (!cat) continue;
+      const hit = abProducts.find((p) => abNorm(p.catalog_number) === cat);
+      if (hit) m.set(item.id, hit);
+    }
+    return m;
+  }, [abProducts, requestItems]);
+  /** Línea de anticuerpo marcada para recibir a la que le falta lote o caducidad. */
+  const abIncompleto = (items: ReceiveFormValues["items"]) =>
+    items.find(
+      (i) =>
+        i.quantityReceived > 0 &&
+        abByItem.has(i.requestItemId) &&
+        !i.abSkip &&
+        (!i.abLot?.trim() || !i.abExpiresAt)
+    );
   const [slipFile, setSlipFile] = React.useState<File | null>(null);
   const [step, setStep] = React.useState<WizardStep>(1);
   // El boton principal ocupa el mismo sitio en los tres pasos, y en el tercero
@@ -181,6 +212,9 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
         quantityPreviouslyReceived: previouslyReceived,
         quantityReceived: 0,
         storageLocation: null as string | null,
+        abLot: null as string | null,
+        abExpiresAt: null as string | null,
+        abSkip: false,
       };
     });
   }, [requestItems, aggregatedReceived]);
@@ -208,7 +242,7 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
         if (saved.items && Array.isArray(saved.items)) {
           items = initialItems.map((initialItem) => {
             const savedItem = saved.items.find(
-              (s: { requestItemId: string; quantityReceived?: number; storageLocation?: string | null }) =>
+              (s: { requestItemId: string; quantityReceived?: number; storageLocation?: string | null; abLot?: string | null; abExpiresAt?: string | null; abSkip?: boolean }) =>
                 s.requestItemId === initialItem.requestItemId
             );
             if (savedItem && savedItem.quantityReceived !== undefined && savedItem.quantityReceived >= 0) {
@@ -216,6 +250,9 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
                 ...initialItem,
                 quantityReceived: savedItem.quantityReceived,
                 storageLocation: savedItem.storageLocation ?? initialItem.storageLocation,
+                abLot: savedItem.abLot ?? null,
+                abExpiresAt: savedItem.abExpiresAt ?? null,
+                abSkip: savedItem.abSkip ?? false,
               };
             }
             return initialItem;
@@ -246,6 +283,9 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
             requestItemId: item.requestItemId,
             quantityReceived: item.quantityReceived,
             storageLocation: item.storageLocation ?? null,
+            abLot: item.abLot ?? null,
+            abExpiresAt: item.abExpiresAt ?? null,
+            abSkip: item.abSkip ?? false,
           })),
         })
       );
@@ -349,12 +389,27 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
           requestItemId: item.requestItemId,
           quantityReceived: item.quantityReceived,
           storageLocation: item.storageLocation?.trim() || null,
+          antibody:
+            abByItem.has(item.requestItemId) && !item.abSkip && item.abLot?.trim() && item.abExpiresAt
+              ? {
+                  productId: abByItem.get(item.requestItemId)!.id,
+                  lot: item.abLot.trim(),
+                  expiresAt: item.abExpiresAt,
+                }
+              : null,
           itemDetails: orderedItem,
         };
       });
 
     if (itemsToReceive.length === 0) {
       toast.error("Marca al menos un artículo con cantidad mayor que 0.");
+      setStep(2);
+      return;
+    }
+
+    const falta = abIncompleto(data.items);
+    if (falta) {
+      toast.error(`Falta el lote o la caducidad de ${falta.productName}.`);
       setStep(2);
       return;
     }
@@ -384,7 +439,8 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
       return;
     }
     handleReceiveAll();
-    setStep(3);
+    // Con anticuerpos hay que pasar por el paso 2 para dar lote y caducidad.
+    setStep(abByItem.size > 0 ? 2 : 3);
   };
 
   const adjustQuantity = (index: number, delta: number) => {
@@ -411,6 +467,13 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
       const marked = form.getValues("items").filter((i) => i.quantityReceived > 0).length;
       if (marked === 0) {
         toast.error("Indica la cantidad de al menos un artículo.");
+        return;
+      }
+      const falta = abIncompleto(form.getValues("items"));
+      if (falta) {
+        toast.error(`Falta el lote o la caducidad de ${falta.productName}.`, {
+          description: "Es un anticuerpo de citometría. Rellénalos o desmarca «Registrar viales».",
+        });
         return;
       }
       setStep(3);
@@ -744,6 +807,61 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
                                 </FormItem>
                               )}
                             />
+                          </div>
+                        )}
+
+                        {!isFullyReceived && hasQty && abByItem.has(item.requestItemId) && (
+                          <div className="space-y-2 rounded-md border border-violet-300 bg-violet-50/60 p-2.5 dark:border-violet-900 dark:bg-violet-950/40">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                                <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">
+                                  Anticuerpo: {abLabel(abByItem.get(item.requestItemId)!)}
+                                </span>
+                              </p>
+                              <label className="flex shrink-0 items-center gap-1.5 text-xs">
+                                <Checkbox
+                                  checked={!form.watch(`items.${index}.abSkip`)}
+                                  onCheckedChange={(c) =>
+                                    form.setValue(`items.${index}.abSkip`, !c, { shouldDirty: true })
+                                  }
+                                  disabled={isSubmitting}
+                                />
+                                Registrar viales
+                              </label>
+                            </div>
+                            {!form.watch(`items.${index}.abSkip`) && (
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                  <label className="text-xs text-muted-foreground" htmlFor={`ab-lot-${index}`}>Lote *</label>
+                                  <Input
+                                    id={`ab-lot-${index}`}
+                                    value={form.watch(`items.${index}.abLot`) || ""}
+                                    onChange={(e) =>
+                                      form.setValue(`items.${index}.abLot`, e.target.value || null, { shouldDirty: true })
+                                    }
+                                    disabled={isSubmitting}
+                                    className="h-11 sm:h-9"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-xs text-muted-foreground" htmlFor={`ab-exp-${index}`}>Caducidad *</label>
+                                  <Input
+                                    id={`ab-exp-${index}`}
+                                    type="date"
+                                    value={form.watch(`items.${index}.abExpiresAt`) || ""}
+                                    onChange={(e) =>
+                                      form.setValue(`items.${index}.abExpiresAt`, e.target.value || null, { shouldDirty: true })
+                                    }
+                                    disabled={isSubmitting}
+                                    className="h-11 sm:h-9"
+                                  />
+                                </div>
+                                <p className="text-xs text-muted-foreground sm:col-span-2">
+                                  Se creará {currentQty === 1 ? "1 vial" : `${currentQty} viales`} en el inventario de anticuerpos.
+                                </p>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

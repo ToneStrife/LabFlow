@@ -38,6 +38,9 @@ const RequestDetails = React.lazy(() => import("./pages/RequestDetails"));
 const Profile = React.lazy(() => import("./pages/Profile"));
 const AdminPage = React.lazy(() => import("./pages/Admin"));
 const Inventory = React.lazy(() => import("./pages/Inventory"));
+const Antibodies = React.lazy(() => import("./pages/Antibodies"));
+const Panels = React.lazy(() => import("./pages/Panels"));
+const PanelEditor = React.lazy(() => import("./pages/PanelEditor"));
 const Expenditures = React.lazy(() => import("./pages/Expenditures"));
 const Documentos = React.lazy(() => import("./pages/Documentos"));
 const Historial = React.lazy(() => import("./pages/Historial"));
@@ -149,6 +152,9 @@ const AppRoutes = () => {
         <Route path="/correo" element={<PrivateRoute><Correo /></PrivateRoute>} />
         <Route path="/admin" element={<PrivateRoute requiredAnyPermission={PERMISOS_PANEL_ADMIN}><AdminPage /></PrivateRoute>} />
         <Route path="/inventory" element={<PrivateRoute requiredPermission="inventory.view"><Inventory /></PrivateRoute>} />
+        <Route path="/antibodies" element={<PrivateRoute requiredPermission="antibodies.view" feature="citometria"><Antibodies /></PrivateRoute>} />
+        <Route path="/panels" element={<PrivateRoute requiredPermission="antibodies.view" feature="citometria"><Panels /></PrivateRoute>} />
+        <Route path="/panels/:id" element={<PrivateRoute requiredPermission="antibodies.view" feature="citometria"><PanelEditor /></PrivateRoute>} />
         <Route path="/expenditures" element={<PrivateRoute requiredPermission="expenditures.view"><Expenditures /></PrivateRoute>} />
         <Route path="/documents" element={<PrivateRoute requiredPermission="documents.view"><Documentos /></PrivateRoute>} />
         <Route path="/historial" element={<PrivateRoute><Historial /></PrivateRoute>} />

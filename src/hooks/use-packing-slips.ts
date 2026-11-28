@@ -110,6 +110,7 @@ export const useCorrectReceivedItemQuantity = () => {
             queryClient.invalidateQueries({ queryKey: ['aggregatedReceivedItems', requestId] });
             queryClient.invalidateQueries({ queryKey: ['receivedItemsBySlip', receivedItem.slip_id] }); // Invalida el detalle del albarán
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['ab_vials'] });
             queryClient.invalidateQueries({ queryKey: ['requests'] }); // Por si el estado de la solicitud cambia
             invalidatePendingLists(queryClient);
             invalidateRequestEvents(queryClient);
@@ -218,6 +219,7 @@ export const useDeleteSlip = () => {
             queryClient.invalidateQueries({ queryKey: ['receivedItemsBySlip', slipId] });
             queryClient.invalidateQueries({ queryKey: ['requests'] });
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['ab_vials'] });
             invalidatePendingLists(queryClient);
             invalidateRequestEvents(queryClient);
             toast.success("Albarán eliminado.");
@@ -238,6 +240,8 @@ interface ReceiveItemsData {
     requestItemId: string;
     quantityReceived: number;
     storageLocation?: string | null;
+    /** Si la línea es un anticuerpo de citometría: crea un vial por unidad. */
+    antibody?: { productId: string; lot: string; expiresAt: string } | null;
     itemDetails: SupabaseRequestItem;
   }[];
 }
@@ -268,6 +272,9 @@ export const useReceiveItems = () => {
           request_item_id: item.requestItemId,
           quantity_received: item.quantityReceived,
           storage_location: item.storageLocation ?? null,
+          antibody: item.antibody
+            ? { product_id: item.antibody.productId, lot: item.antibody.lot, expires_at: item.antibody.expiresAt }
+            : null,
         })),
       });
 
@@ -302,8 +309,11 @@ export const useReceiveItems = () => {
     onSettled: (_result, _error, variables) => {
       queryClient.invalidateQueries({ queryKey: ['requests'] });
       queryClient.invalidateQueries({ queryKey: ['aggregatedReceivedItems', variables.requestId] });
+      queryClient.invalidateQueries({ queryKey: ['ab_vials'] });
+      queryClient.invalidateQueries({ queryKey: ['ab_products'] });
       queryClient.invalidateQueries({ queryKey: ['packingSlips', variables.requestId] });
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['ab_vials'] });
       invalidatePendingLists(queryClient);
       invalidateRequestEvents(queryClient);
     },

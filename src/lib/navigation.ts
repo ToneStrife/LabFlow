@@ -4,6 +4,8 @@ import {
   Users,
   User,
   Warehouse,
+  FlaskConical,
+  LayoutGrid,
   Shield,
   DollarSign,
   History,
@@ -35,6 +37,8 @@ export const navItems: NavItem[] = [
   { title: "Panel de control", href: "/dashboard", icon: ShoppingCart },
   { title: "Proveedores", href: "/vendors", icon: Users, permission: "vendors.view" },
   { title: "Inventario", href: "/inventory", icon: Warehouse, permission: "inventory.view" },
+  { title: "Anticuerpos", href: "/antibodies", icon: FlaskConical, permission: "antibodies.view", feature: "citometria" },
+  { title: "Paneles", href: "/panels", icon: LayoutGrid, permission: "antibodies.view", feature: "citometria" },
   { title: "Registro", href: "/historial", icon: History },
   { title: "Mis SofIAs", href: "/dispositivos", icon: Bot, permission: "sofia.use", feature: "sofia" },
   { title: "Documentos", href: "/documents", icon: FolderOpen, permission: "documents.view" },
@@ -55,6 +59,7 @@ const TITULOS_EXTRA: Record<string, string> = {
 
 export const getPageTitle = (pathname: string): string => {
   if (pathname.startsWith("/requests/")) return "Detalle de solicitud";
+  if (pathname.startsWith("/panels/")) return "Panel de citometría";
   const item = navItems.find((i) => i.href === pathname);
   if (item) return item.title;
   return TITULOS_EXTRA[pathname] ?? "LabFlow";
