@@ -47,12 +47,16 @@ export const useSedes = () =>
     },
   });
 
-export const useMyLabMemberships = () =>
+/**
+ * Labs de los que es miembro la persona con sesión. La consulta va ligada a su
+ * id: sin sesión no se pide nada, y al entrar es una consulta nueva (en carga),
+ * no la respuesta vacía de antes de iniciar sesión.
+ */
+export const useMyLabMemberships = (uid: string | null | undefined) =>
   useQuery({
-    queryKey: ["lab_members", "mine"],
+    queryKey: ["lab_members", "mine", uid ?? null],
+    enabled: Boolean(uid),
     queryFn: async (): Promise<LabMember[]> => {
-      const { data: session } = await supabase.auth.getSession();
-      const uid = session.session?.user?.id;
       if (!uid) return [];
       const { data, error } = await supabase
         .from("lab_members")
