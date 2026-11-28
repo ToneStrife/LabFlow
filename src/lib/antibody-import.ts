@@ -16,7 +16,7 @@ export const normText = (s: unknown): string =>
 export type ImportField =
   | "marker" | "conjugate" | "clone" | "host_species" | "host_target" | "isotype" | "reactivity" | "applications"
   | "vendor_name" | "catalog_number" | "format" | "working_dilution" | "notes"
-  | "lot" | "expires_at" | "location" | "units";
+  | "box" | "lot" | "expires_at" | "location" | "units";
 
 /** Campos que se reconocen, con el nombre de columna de la plantilla y sus sinónimos. */
 export const IMPORT_FIELDS: { key: ImportField; label: string; synonyms: string[] }[] = [
@@ -33,9 +33,10 @@ export const IMPORT_FIELDS: { key: ImportField; label: string; synonyms: string[
   { key: "format", label: "Formato", synonyms: ["size", "tamano", "presentacion", "volumen"] },
   { key: "working_dilution", label: "Dilución", synonyms: ["dilution", "diluciondetrabajo", "workingdilution", "titulo"] },
   { key: "notes", label: "Notas", synonyms: ["notes", "comentarios", "observaciones", "comments"] },
+  { key: "box", label: "Caja", synonyms: ["box", "cajas", "ncaja", "numerodecaja"] },
   { key: "lot", label: "Lote", synonyms: ["lot", "lotnumber", "numerodelote", "batch"] },
   { key: "expires_at", label: "Caducidad", synonyms: ["caduca", "expiry", "expiration", "expirationdate", "expirydate", "fechadecaducidad", "exp"] },
-  { key: "location", label: "Ubicación", synonyms: ["location", "posicion", "localizacion", "almacen", "nevera", "caja"] },
+  { key: "location", label: "Ubicación", synonyms: ["location", "posicion", "localizacion", "almacen", "nevera"] },
   { key: "units", label: "Viales", synonyms: ["unidades", "cantidad", "qty", "quantity", "units", "nviales", "numerodeviales"] },
 ];
 
@@ -151,6 +152,8 @@ export interface ImportRow {
   format: string | null;
   working_dilution: number | null;
   notes: string | null;
+  /** Caja en la que se guarda el anticuerpo */
+  box: string | null;
   lot: string | null;
   expires_at: string | null;
   location: string | null;
@@ -264,6 +267,7 @@ export const parseImport = (table: unknown[][], defaults: { applications: AbAppl
       format: text(at(row, "format")),
       working_dilution: dil ?? null,
       notes,
+      box: text(at(row, "box")),
       lot,
       expires_at: exp ?? null,
       location,
@@ -322,6 +326,6 @@ export const parseCsv = (input: string): string[][] => {
 /** Cabeceras y dos filas de ejemplo para la plantilla descargable. */
 export const TEMPLATE_HEADERS = IMPORT_FIELDS.filter((f) => f.key !== "host_target").map((f) => f.label);
 export const TEMPLATE_EXAMPLES: (string | number)[][] = [
-  ["CD19", "APC-Fire 810", "HIB19", "Ratón", "IgG1 κ", "Humano", "Citometría", "BioLegend", "302272", "100 tests", "1:150", "", "B402113", "2027-05-31", "Nevera 2, caja 3", 1],
-  ["β-actina", "HRP", "AC-15", "Ratón", "IgG1", "Humano, Ratón, Rata", "WB", "Sigma", "A3854", "200 µL", "1:25000", "", "", "", "Congelador -20, caja A", 1],
+  ["CD19", "APC-Fire 810", "HIB19", "Ratón", "IgG1 κ", "Humano", "Citometría", "BioLegend", "302272", "100 tests", "1:150", "", "Caja 3", "B402113", "2027-05-31", "Nevera 2", 1],
+  ["β-actina", "HRP", "AC-15", "Ratón", "IgG1", "Humano, Ratón, Rata", "WB", "Sigma", "A3854", "200 µL", "1:25000", "", "Caja WB", "", "", "Congelador -20", 1],
 ];

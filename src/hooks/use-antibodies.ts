@@ -234,6 +234,7 @@ export const runAntibodyImport = async (opts: {
             format: r.format,
             working_dilution: r.working_dilution,
             notes: r.notes,
+            box: r.box,
           })
           .select("id")
           .single();

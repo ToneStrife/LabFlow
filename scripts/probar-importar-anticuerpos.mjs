@@ -67,6 +67,8 @@ es("dilución rara: aviso y a las notas", cd4.working_dilution === null && /a oj
 es("caducidad no válida: error", cd4.errors.some((e) => /Caducidad/.test(e)), cd4);
 es("misma referencia y lote: avisa de repetida", repe.warnings.includes("Repetida en el archivo"), repe);
 es("80 viales: error", cd8.errors.some((e) => /50 viales/.test(e)), cd8);
+const caja = parseImport([["Marcador", "Caja", "Ubicación"], ["CD3", "Caja 7", "Nevera 1"]], { applications: ["flow"] }).rows[0];
+es("Caja y Ubicación son columnas distintas", caja.box === "Caja 7" && caja.location === "Nevera 1" && caja.units === 1, caja);
 es("la clave usa la referencia si la hay", importKey(cd19) === "ref:302272" && importKey(cd4) === "mcc:cd4|bv510|");
 
 console.log("— Huésped/Diana —");

@@ -264,7 +264,7 @@ const ImportAntibodiesDialog: React.FC<Props> = ({ open, onOpenChange, existing,
                   <tr className="border-b">
                     <th className="p-1.5">Fila</th><th className="p-1.5">Marcador</th><th className="p-1.5">Conjugado</th>
                     <th className="p-1.5">Clon</th><th className="p-1.5">Especie</th><th className="p-1.5">Técnicas</th>
-                    <th className="p-1.5">Casa / ref.</th><th className="p-1.5">Vial</th><th className="p-1.5">Resultado</th>
+                    <th className="p-1.5">Caja</th><th className="p-1.5">Casa / ref.</th><th className="p-1.5">Vial</th><th className="p-1.5">Resultado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -278,6 +278,7 @@ const ImportAntibodiesDialog: React.FC<Props> = ({ open, onOpenChange, existing,
                         <td className="p-1.5">{r.clone ?? "—"}</td>
                         <td className="p-1.5">{r.reactivity.join(", ") || "—"}</td>
                         <td className="p-1.5">{r.applications.map((a) => AB_APPLICATIONS.find((x) => x.id === a)?.short).join(", ")}</td>
+                        <td className="p-1.5">{r.box ?? "—"}</td>
                         <td className="p-1.5">{[r.vendor_name, r.catalog_number].filter(Boolean).join(" ") || "—"}</td>
                         <td className="p-1.5">
                           {r.units > 0 ? `${r.units} · ${[r.lot, r.expires_at].filter(Boolean).join(" · ") || "sin lote"}` : "—"}

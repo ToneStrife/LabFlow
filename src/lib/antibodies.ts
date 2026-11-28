@@ -44,6 +44,8 @@ export interface AbProduct {
   reactivity: string[];
   /** Especie en la que está hecho */
   host_species: string | null;
+  /** Caja en la que se guarda */
+  box: string | null;
   clone: string | null;
   host_target: string | null;
   isotype: string | null;
@@ -218,6 +220,7 @@ export const productMatches = (p: AbProduct, query: string, ctx: SearchContext):
     ...markerAliases,
     abNorm(p.fluorochromes?.name),
     abNorm(p.conjugate),
+    abNorm(p.box),
     abNorm(p.host_species),
     ...(p.reactivity ?? []).map(abNorm),
     abNorm(p.clone),
