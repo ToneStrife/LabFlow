@@ -1,0 +1,342 @@
+Fluorochrome,Excitation_Laser
+7-AAD,"561, 488, 405, 355, 640"
+Alexa Fluor 350,355
+Alexa Fluor 405,405
+Alexa Fluor 488,488
+Alexa Fluor 532,488
+Alexa Fluor 546,561
+Alexa Fluor 555,561
+Alexa Fluor 561,"561, 488"
+Alexa Fluor 568,561
+Alexa Fluor 594,561
+Alexa Fluor 647,"640, 561"
+Alexa Fluor 660,"640, 561, 488, 405"
+Alexa Fluor 680,"640, 561"
+Alexa Fluor 700,"640, 561, 405"
+Alexa Fluor 750,640
+Alexa Fluor 790,"640, 405"
+AmCyan,"405, 488"
+Amethyst Orange,405
+APC,"640, 561, 405, 355"
+APC-Alexa Fluor 700,"640, 561, 405, 355"
+APC-Alexa Fluor 750,"640, 561, 405"
+APC-C750,"640, 561, 405"
+APC-Cy5.5,"640, 561, 405"
+APC-Cy7,"640, 561, 405, 355"
+APC-eFluor 780,"640, 561, 405, 355"
+APC-Fire 750,"640, 561, 405, 355"
+APC-Fire 810,"640, 561, 405, 355"
+APC-H7,"640, 561, 405, 355"
+APC-R700,"640, 561, 405, 355, 488"
+APC-Vio 770,"640, 405, 355"
+BB515,488
+BB630,"488, 405, 561, 355"
+BB660,"488, 405, 640, 561, 355"
+BB700,"488, 405, 640, 561, 355"
+BB755,"488, 405, 640, 355, 561"
+BB790,"488, 405, 355, 640, 561"
+BFP,"405, 355"
+BUV395,355
+BUV496,"355, 405"
+BUV563,"355, 561, 488"
+BUV615,"355, 561, 405, 488"
+BUV661,"355, 640, 561, 405, 488"
+BUV737,"355, 640, 405, 488, 561"
+BUV805,"355, 640, 405"
+BV421,"405, 355"
+BV480,"405, 355, 488"
+BV510,"405, 355"
+BV570,"405, 561, 355, 488"
+BV605,"405, 561, 355, 488"
+BV650,"405, 561, 355, 640"
+BV711,"405, 640, 355, 561, 488"
+BV750,"405, 355, 640, 488"
+BV785,"405, 355, 640, 561"
+BV786,"405, 355, 640"
+BYG584,"561, 405, 488"
+CBD450,405
+CBD500,"405, 355, 488"
+CellTrace Blue,"355, 405"
+CellTrace BODIPY TR,"561, 405, 640, 355, 488"
+CellTrace Calcein Blue AM,"355, 405"
+CellTrace Calcein Green AM,488
+CellTrace Far Red,"640, 405, 561, 355"
+CellTrace Violet,"405, 355"
+CellTrace Yellow,561
+CellTracker Green CMFDA,488
+CF405L,405
+CF405M,405
+CF405S,405
+CF430,405
+CF450,"488, 405"
+CF488A,488
+CF514,488
+CF532,"488, 405, 561"
+CF543,"561, 488, 405"
+CF555,"561, 488"
+CF568,"561, 405, 488"
+CF570,"561, 488"
+CF583,"561, 488"
+CF594,"561, 488"
+CF633,"640, 561, 405"
+CF640R,"640, 561, 405"
+CF647,"640, 561"
+CF660C,"640, 561"
+CF660R,"640, 561, 405"
+CF680,"640, 561, 405"
+CF680R,"640, 561, 405"
+CF700,"640, 561, 405"
+CF750,640
+CF770,640
+cFluor B515,488
+cFluor B520,488
+cFluor B532,488
+cFluor B548,"488, 405"
+cFluor B675,"488, 561"
+cFluor B690,"488, 561, 405, 640, 355"
+cFluor BYG575,"561, 488, 405, 355"
+cFluor BYG610,"561, 488, 405, 355"
+cFluor BYG667,"561, 488, 640, 405, 355"
+cFluor BYG710,"561, 488, 405, 640, 355"
+cFluor BYG750,"561, 488, 405, 640, 355"
+cFluor BYG781,"561, 488, 405, 640, 355"
+cFluor R659,"640, 561, 405, 355"
+cFluor R668,"640, 561"
+cFluor R685,"640, 561"
+cFluor R720,"640, 405, 561, 355"
+cFluor R780,"640, 561"
+cFluor R840,"640, 561, 405"
+cFluor UV440,"355, 405"
+cFluor UV515,"355, 405, 488"
+cFluor UV570,"355, 405, 561, 488"
+cFluor UV610,"355, 405, 561, 488"
+cFluor UV670,"355, 561, 405, 640, 488"
+cFluor UV745,"355, 405, 640, 561, 488"
+cFluor UV790,"355, 488, 561, 405, 640"
+cFluor V420,405
+cFluor V435,"405, 355"
+cFluor V450,405
+cFluor V475,"405, 355"
+cFluor V505,405
+cFluor V515,405
+cFluor V547,405
+cFluor V570,"405, 355, 561, 488"
+cFluor V605,"405, 355, 561"
+cFluor V610,"405, 561"
+cFluor V670,"405, 355, 561, 640, 488"
+cFluor V715,"405, 561, 355, 640, 488"
+cFluor V755,"405, 355, 640, 488, 561"
+cFluor V780,"405, 355, 561, 640, 488"
+cFluor YG584,"561, 405, 488"
+cFluor YG610,561
+CFP,"405, 488"
+CFSE,"488, 405"
+Chromomycin A3,"405, 488"
+Cy3,561
+DAPI,"355, 405"
+DRAQ5,"640, 561, 488, 405, 355"
+DRAQ7,"640, 561, 488, 405, 355"
+DsRed,"561, 488, 405, 355"
+DsRed-Express,"561, 488, 405, 355"
+DyLight 350,355
+DyLight 405,405
+DyLight 550,"561, 488"
+DyLight 650,"640, 561, 488"
+DyLight 800,"640, 405"
+ECD,"561, 488, 405, 355"
+eFluor 450,405
+eFluor 506,405
+eFluor 520,"488, 405"
+eFluor 570,"561, 488"
+eFluor 615,561
+eFluor 660,"640, 561"
+eFluor 780,640
+eFluor 455,"355, 405"
+EGFP,"488, 405"
+EYFP,488
+FITC,488
+Fixable Viability Stain 450,"405, 355"
+Fixable Viability Stain 510,"405, 355"
+Fixable Viability Stain 520,488
+Fixable Viability Stain 570,"561, 488"
+Fixable Viability Stain 575V,"405, 355, 488"
+Fixable Viability Stain 620,"561, 488, 405, 355"
+Fixable Viability Stain 660,"640, 561"
+Fixable Viability Stain 700,"640, 561, 405, 355, 488"
+Fixable Viability Stain 780,"640, 405, 561, 355, 488"
+GFP,"488, 405"
+Ghost Dye Blue 516,488
+Ghost Dye Red 710,"640, 561, 405, 355, 488"
+Ghost Dye Red 780,"640, 405, 355, 561"
+Ghost Dye UV 450,"355, 405"
+Ghost Dye Violet 450,405
+Ghost Dye Violet 510,"405, 355"
+Ghost Dye Violet 540,"405, 355"
+Hoechst 33342,"355, 405"
+Janelia Fluor 646,"640, 561, 405"
+KIRAVIA Blue 520,"488, 405"
+Krome Orange,405
+LIVE DEAD Aqua,"405, 355"
+LIVE DEAD Blue,"355, 405"
+LIVE DEAD Far Red,"640, 561, 405, 488, 355"
+LIVE DEAD Green,488
+LIVE DEAD NIR,"640, 405, 561, 355, 488"
+LIVE DEAD Red,"640, 561, 488, 405, 355"
+LIVE DEAD Violet,"405, 355"
+LIVE DEAD Yellow,"405, 355"
+Live-or-Dye 405-452,405
+Live-or-Dye 405-545,405
+Live-or-Dye 488-515,488
+Live-or-Dye 510-550,"488, 405"
+Live-or-Dye 568-583,"561, 405, 488"
+Live-or-Dye 594-614,"561, 488"
+Live-or-Dye 640-662,"640, 561, 405"
+Live-or-Dye 665-685,"640, 561"
+Live-or-Dye 750-777,640
+LSSmOrange,"405, 488"
+mApple,"561, 488"
+mCerulean3,405
+mCherry,"561, 488, 405, 355"
+MitoSOX Red,"488, 561, 355, 405"
+MitoSpy Orange CMTMRos,"561, 488, 405"
+MitoTracker Green,"488, 405"
+MitoTracker Orange,561
+mKate,"561, 488, 405, 355, 640"
+Monochlorobimane,"405, 355"
+mOrange,561
+mTagBFP2,405
+Northern Lights 493,488
+Northern Lights 557,"561, 488"
+Northern Lights 637,640
+NovaFluor Blue 510,488
+NovaFluor Blue 530,488
+NovaFluor Blue 555,488
+NovaFluor Blue 585,488
+NovaFluor Blue 610,"488, 561, 405"
+NovaFluor Blue 610-70S,"488, 561"
+NovaFluor Blue 660,"640, 488, 405, 561"
+NovaFluor Blue 660-120S,"488, 640"
+NovaFluor Red 660,"640, 561, 405"
+NovaFluor Red 685,"640, 561, 405"
+NovaFluor Red 700,"640, 561, 405"
+NovaFluor Red 710,"640, 561, 405"
+NovaFluor Yellow 570,"561, 488"
+NovaFluor Yellow 590,"561, 488"
+NovaFluor Yellow 610,"561, 488"
+NovaFluor Yellow 660,"561, 640, 488, 405"
+NovaFluor Yellow 690,"561, 640, 488"
+NovaFluor Yellow 700,"561, 488, 640"
+NovaFluor Yellow 730,"561, 640, 488"
+NucView 488,488
+OC515,405
+Pacific Blue,405
+Pacific Orange,405
+PE,"561, 488, 405, 355"
+PE-Alexa Fluor 610,"561, 488, 405, 355, 640"
+PE-Alexa Fluor 700,"561, 488, 405, 640, 355"
+PE-CF594,"561, 488, 405, 355"
+PE-Cy5,"561, 488, 640, 405, 355"
+PE-Cy5.5,"561, 488, 405, 640, 355"
+PE-Cy7,"561, 488, 405, 640, 355"
+PE-Dazzle594,"561, 488, 405, 355"
+PE-eFluor 610,"561, 488, 405, 355"
+PE-Fire 640,"561, 488, 640, 405, 355"
+PE-Fire 700,"561, 488, 640, 405, 355"
+PE-Fire 810,"561, 488, 405, 355, 640"
+PerCP,"488, 561, 640"
+PerCP-Cy5.5,"488, 561, 405, 640, 355"
+PerCP-eFluor 710,"488, 561, 405, 640, 355"
+PerCP-Vio700,"488, 405, 561, 640, 355"
+PE-Texas Red,"561, 488, 405"
+PE-Vio 615,"561, 488, 405, 355"
+PE-Vio770,"561, 488, 405, 640, 355"
+Propidium Iodide,"561, 488, 355, 405"
+Qdot 585,"355, 405, 488, 561"
+Qdot 605,"405, 355, 488, 561"
+Qdot 655,"405, 355, 488, 561, 640"
+Qdot 705,"405, 561, 488, 355, 640"
+Qdot 800,"405, 488, 355, 561, 640"
+R718,640
+redFluor 710,"640, 561"
+RFP,"561, 488"
+rhod-2 AM,561
+Sapphire,"405, 488"
+Spark Blue 550,"488, 405"
+Spark NIR 685,"640, 561"
+Spark Violet 538,405
+Spark YG 570,"561, 488"
+Spark YG 581,"561, 405, 488"
+Spark YG 593,"561, 488"
+Super Bright 436,"405, 355"
+Super Bright 600,"405, 561, 355, 488"
+Super Bright 645,"405, 561"
+Super Bright 702,"405, 640, 561, 355"
+Super Bright 780,"405, 355, 640, 561, 488"
+SYTOX Blue,405
+SYTOX Deep Red,"640, 405, 561, 355, 488"
+SYTOX Green,488
+SYTOX Orange,"561, 488, 355, 405"
+Tag-It Violet,405
+TAMRA,561
+tdTomato,"561, 488"
+Thiazole Orange,"355, 405, 488"
+TMRE,561
+TMRM,"561, 488, 405"
+V450,405
+V500,405
+Venus,488
+vexGFP,"405, 355, 488"
+ViaDye Red,"640, 561, 488, 355, 405"
+ViaDye Violet,"405, 355"
+ViaKrome 405,"405, 355"
+ViaKrome 561,"561, 488"
+ViaKrome 638,"640, 561, 405, 488"
+ViaKrome 808,"640, 405, 561, 488, 355"
+Vio667,"640, 561"
+VioB515,488
+VioBlue,405
+VioBright 667,"640, 561"
+VioBright FITC,488
+VioGreen,"405, 355"
+violetFluor 450,405
+violetFluor 500,405
+YFP,"488, 405, 355"
+Zombie Aqua,"405, 355"
+Zombie Green,488
+Zombie NIR,"640, 405, 488, 561, 355"
+Zombie Red,"561, 405, 640, 355, 488"
+Zombie UV,"355, 405"
+Zombie Violet,"405, 355"
+Zombie Yellow,"405, 355"
+StarBright Blue 580,"405, 488, 355, 561"
+StarBright Blue 615,"405, 488, 561, 355"
+StarBright Blue 675,"488, 405, 561, 640, 355"
+StarBright Blue 700,"488, 405, 561, 355, 640"
+StarBright Blue 765,"405, 488, 355, 561, 640"
+StarBright Blue 810,"488, 405, 355, 561, 640"
+StarBright Red 670,"640, 405, 355, 561, 488"
+StarBright Red 715,"640, 561, 405, 355, 488"
+StarBright Red 775,"640, 405, 355, 561, 488"
+StarBright Red 815,"640, 355, 405, 561, 488"
+StarBright UltraViolet  400,"355"
+StarBright UltraViolet  445,"355, 405"
+StarBright UltraViolet  510,"355, 405, 488"
+StarBright UltraViolet  575,"355, 405, 561, 488"
+StarBright UltraViolet  605,"355, 405, 561, 488"
+StarBright UltraViolet  665,"355, 561, 405, 640, 488"
+StarBright UltraViolet  740,"355, 405, 640, 561, 488"
+StarBright UltraViolet  795,"355, 488, 561, 405, 640"
+StarBright Violet 440,"405, 355"
+StarBright Violet 475,"405, 355"
+StarBright Violet 515,"405"
+StarBright Violet 570,"405, 355, 561, 488"
+StarBright Violet 610,"405, 355, 561"
+StarBright Violet 670,"405, 355, 561, 640, 488"
+StarBright Violet 710,"405, 561, 355, 640, 488"
+StarBright Violet 760,"405, 355, 640, 488, 561"
+StarBright Violet 790,"405, 355, 561, 640, 488"
+StarBright Yellow 575,"561, 355, 488, 405"
+StarBright Yellow 605,"561, 405, 355, 488"
+StarBright Yellow 665,"561, 488, 405, 355, 640"
+StarBright Yellow 720,"561, 405, 488, 640, 355"
+StarBright Yellow 800,"561, 488, 405, 640, 355"
