@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { emailsGestionables } from "../_shared/lab-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -68,7 +69,8 @@ serve(async (req) => {
       });
     }
 
-    const isAdmin = callerProfile.role === "Admin";
+    // Cuentas del propio usuario y de las personas de los labs que administra.
+    const gestionables = await emailsGestionables(supabaseAdmin, user.id);
     const callerEmail = callerProfile.email ? normalizeEmail(callerProfile.email) : "";
 
     let query = supabaseAdmin
@@ -76,15 +78,14 @@ serve(async (req) => {
       .select("id, email, smtp_host, smtp_user, smtp_password, label, updated_at, updated_by")
       .order("email", { ascending: true });
 
-    if (!isAdmin) {
-      if (!callerEmail) {
-        return new Response(JSON.stringify({ accounts: [] }), {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      query = query.eq("email", callerEmail);
+    if (callerEmail) gestionables.add(callerEmail);
+    if (gestionables.size === 0) {
+      return new Response(JSON.stringify({ accounts: [] }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
+    query = query.in("email", [...gestionables]);
 
     const { data, error } = await query;
     if (error) {

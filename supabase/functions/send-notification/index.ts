@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.190.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
+import { idsQueComparten } from '../_shared/lab-auth.ts'
 import { SignJWT, importPKCS8 } from 'https://esm.sh/jose@5.8.0'
 
 async function getAccessToken(clientEmail: string, privateKeyPem: string) {
@@ -128,20 +129,33 @@ serve(async (req) => {
       }
     }
 
+    // Solo se avisa a personas de los laboratorios de quien llama. Esta función
+    // usa la clave de servicio: sin este filtro, "avisar a todos" llegaba a
+    // los móviles de todos los laboratorios.
+    const personasDeMisLabs = await idsQueComparten(supabase, user.id)
+
     let tokensToSend: string[] = []
     if (token) {
+      const { data: duenoToken } = await supabase
+        .from('fcm_tokens')
+        .select('user_id')
+        .eq('token', token)
+        .maybeSingle()
+      if (!duenoToken || !personasDeMisLabs.has(duenoToken.user_id)) {
+        return new Response(JSON.stringify({ error: 'Ese dispositivo no es de tu laboratorio.' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+        })
+      }
       tokensToSend = [token]
-    } else if (user_ids?.length) {
-      const { data: tokensData, error: tokensError } = await supabase
-        .from('fcm_tokens')
-        .select('token, user_id, last_used, created_at')
-        .in('user_id', user_ids)
-      if (tokensError) throw tokensError
-      tokensToSend = latestTokenPerUser((tokensData || []) as TokenRow[])
     } else {
+      const destinatarios = Array.isArray(user_ids) && user_ids.length > 0
+        ? (user_ids as string[]).filter((id) => personasDeMisLabs.has(id))
+        : [...personasDeMisLabs]
       const { data: tokensData, error: tokensError } = await supabase
         .from('fcm_tokens')
         .select('token, user_id, last_used, created_at')
+        .in('user_id', destinatarios)
       if (tokensError) throw tokensError
       tokensToSend = latestTokenPerUser((tokensData || []) as TokenRow[])
     }

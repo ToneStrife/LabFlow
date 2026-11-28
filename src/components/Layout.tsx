@@ -19,7 +19,8 @@ import { getFullName } from "@/hooks/use-profiles";
 import { ThemeToggle } from "./ThemeToggle";
 import { getPageTitle, ROL_ETIQUETA } from "@/lib/navigation";
 import SedeSelector from "@/components/SedeSelector";
-import { GRUPO } from "@/lib/sedes";
+import LabSwitcher from "@/components/LabSwitcher";
+import { useLabHost } from "@/components/LabHostProvider";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -27,8 +28,10 @@ interface LayoutProps {
 
 const PANTALLAS_SIN_SESION = ["/login", "/reset-password"];
 
-/** Marca de la barra lateral: LabFlow + logo FarBioQ bien visible. */
-const Marca: React.FC<{ onClick?: () => void }> = ({ onClick }) => (
+/** Marca de la barra lateral: LabFlow + logo del lab de esta subweb. */
+const Marca: React.FC<{ onClick?: () => void }> = ({ onClick }) => {
+  const { nombre, logoUrl } = useLabHost();
+  return (
   <Link to="/dashboard" className="group flex flex-col gap-3" onClick={onClick}>
     <span className="flex items-center gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-white shadow-sm transition-transform group-hover:scale-105">
@@ -42,14 +45,15 @@ const Marca: React.FC<{ onClick?: () => void }> = ({ onClick }) => (
       </span>
     </span>
     <span className="flex items-center justify-center rounded-xl bg-white px-3 py-3.5 shadow-md ring-1 ring-black/5 transition-transform group-hover:scale-[1.02]">
-      <img
-        src={GRUPO.logoUrl}
-        alt={GRUPO.nombre}
-        className="h-14 w-auto max-w-[13.5rem] object-contain"
-      />
+      {logoUrl ? (
+        <img src={logoUrl} alt={nombre} className="h-14 w-auto max-w-[13.5rem] object-contain" />
+      ) : (
+        <span className="max-w-[13.5rem] truncate text-lg font-bold text-slate-800">{nombre}</span>
+      )}
     </span>
   </Link>
-);
+  );
+};
 
 /**
  * Bloque de usuario al pie de la barra lateral. Antes "Perfil" era un elemento
@@ -196,6 +200,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           )}
 
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {shouldRenderNav && <LabSwitcher />}
             {shouldRenderNav && <SedeSelector />}
             {/* En la propia pantalla de nueva solicitud el botón no lleva
                 a ningún sitio, así que no se muestra. */}

@@ -87,6 +87,8 @@ export interface Lab {
   description: string | null;
   logo_url: string | null;
   activo: boolean;
+  /** Funciones activas del lab (p. ej. "sofia", "citometria"). */
+  features?: string[];
   created_at: string;
 }
 

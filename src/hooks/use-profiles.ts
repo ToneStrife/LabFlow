@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Profile } from "@/data/types"; 
 import { toast } from "sonner";
+import { useLabHost } from "@/components/LabHostProvider";
 import { apiGetProfiles, apiUpdateProfile, apiDeleteProfile, apiInviteUser, apiResetUserPassword } from "@/integrations/api";
 
 // export const useAccountManagerProfiles = () => {
@@ -41,13 +42,21 @@ interface InviteUserData {
 
 export const useInviteUser = () => {
   const queryClient = useQueryClient();
+  const { lab } = useLabHost();
   return useMutation<any, Error, InviteUserData>({
     mutationFn: async (data) => {
-      return apiInviteUser(data);
+      if (!lab) throw new Error("No se pudo determinar el laboratorio de esta subweb.");
+      return apiInviteUser({ ...data, labId: lab.id });
     },
     onSuccess: (invitedUser) => {
       queryClient.invalidateQueries({ queryKey: ["allProfiles"] });
       queryClient.invalidateQueries({ queryKey: ["accountManagers"] });
+      if (invitedUser.existing) {
+        toast.success("Persona añadida al laboratorio.", {
+          description: `${invitedUser.user.email} ya tenía cuenta: puede entrar con su contraseña habitual.`,
+        });
+        return;
+      }
       toast.success("Invitación enviada.", {
         description: `${invitedUser.user.email} recibirá un código de 6 dígitos. Tiene que entrar en LabFlow, pulsar "Ya tengo un código" y escribirlo con su email para elegir contraseña.`,
       });

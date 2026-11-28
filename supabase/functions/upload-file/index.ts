@@ -172,6 +172,18 @@ serve(async (req) => {
       }
     }
 
+    // Esta función escribe con la clave de servicio: antes de aceptar nada,
+    // comprueba (con la sesión de quien sube, o sea con RLS) que esa solicitud
+    // es de su laboratorio.
+    const { data: solicitudVisible } = await authClient
+      .from("requests")
+      .select("id")
+      .eq("id", meta.requestId)
+      .maybeSingle();
+    if (!solicitudVisible) {
+      return jsonResponse({ error: "No tienes acceso a esa solicitud." }, 403);
+    }
+
     const trimmedPoNumber = meta.poNumber?.trim() || null;
     const originalName = meta.fileName || incomingFileName || `${meta.fileType}.bin`;
     const sanitizedFileName = sanitizeFilename(originalName);

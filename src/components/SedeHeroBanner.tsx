@@ -1,8 +1,7 @@
 import React from "react";
 import { useSedeActiva } from "@/components/SedeContextProvider";
-import { useLabsCatalog } from "@/components/LabsCatalogProvider";
-import { GRUPO, getSedeById } from "@/lib/sedes";
-import { sedeAssetUrl } from "@/lib/sede-theme";
+import { useLabHost } from "@/components/LabHostProvider";
+import { getSedeById } from "@/lib/sedes";
 import { cn } from "@/lib/utils";
 
 interface SedeHeroBannerProps {
@@ -11,12 +10,10 @@ interface SedeHeroBannerProps {
 
 const SedeHeroBanner: React.FC<SedeHeroBannerProps> = ({ className }) => {
   const { sedeActiva } = useSedeActiva();
-  const { labs } = useLabsCatalog();
+  const { nombre: labNombre, descripcion, logoUrl } = useLabHost();
   const sede = sedeActiva ? getSedeById(sedeActiva) : undefined;
-  const lab = sede?.lab_id ? labs.find((l) => l.id === sede.lab_id) : labs[0];
-  const labNombre = lab?.name ?? GRUPO.nombre;
-  const labDesc = lab?.description ?? GRUPO.descripcion;
-  const labLogo = lab?.logo_url || GRUPO.logoUrl || sedeAssetUrl("sedes/farbioq-logo.png");
+  const labDesc = descripcion ?? "";
+  const labLogo = logoUrl;
 
   const overlay = sede
     ? `linear-gradient(105deg, ${sede.color}dd 0%, ${sede.color}99 38%, rgba(15,10,30,0.45) 100%)`
@@ -66,13 +63,15 @@ const SedeHeroBanner: React.FC<SedeHeroBannerProps> = ({ className }) => {
           </p>
         </div>
 
-        <div className="shrink-0 rounded-md bg-white/95 p-1.5 shadow-sm ring-1 ring-black/5 backdrop-blur-sm dark:bg-white sm:p-2">
-          <img
-            src={labLogo}
-            alt={`Logo ${labNombre}`}
-            className="h-7 w-auto max-w-[110px] object-contain sm:h-10 sm:max-w-[160px]"
-          />
-        </div>
+        {labLogo && (
+          <div className="shrink-0 rounded-md bg-white/95 p-1.5 shadow-sm ring-1 ring-black/5 backdrop-blur-sm dark:bg-white sm:p-2">
+            <img
+              src={labLogo}
+              alt={`Logo ${labNombre}`}
+              className="h-7 w-auto max-w-[110px] object-contain sm:h-10 sm:max-w-[160px]"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
