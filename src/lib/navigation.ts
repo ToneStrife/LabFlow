@@ -26,7 +26,18 @@ export interface NavItem {
   permissionAny?: readonly string[];
   /** Función del lab que debe estar activa (p. ej. "sofia", "citometria"). */
   feature?: string;
+  /** Sección del menú lateral en la que aparece. */
+  group: NavGroupId;
 }
+
+export type NavGroupId = "pedidos" | "laboratorio" | "administracion";
+
+/** Secciones del menú lateral, en el orden en que se pintan. */
+export const NAV_GROUPS: { id: NavGroupId; title: string }[] = [
+  { id: "pedidos", title: "Pedidos" },
+  { id: "laboratorio", title: "Laboratorio" },
+  { id: "administracion", title: "Administración" },
+];
 
 /**
  * Secciones de la aplicacion. Vive fuera de SidebarNav porque la cabecera
@@ -34,17 +45,17 @@ export interface NavItem {
  * repetir el nombre de la app en todas las pantallas.
  */
 export const navItems: NavItem[] = [
-  { title: "Panel de control", href: "/dashboard", icon: ShoppingCart },
-  { title: "Proveedores", href: "/vendors", icon: Users, permission: "vendors.view" },
-  { title: "Inventario", href: "/inventory", icon: Warehouse, permission: "inventory.view" },
-  { title: "Anticuerpos", href: "/antibodies", icon: FlaskConical, permission: "antibodies.view", feature: "citometria" },
-  { title: "Paneles", href: "/panels", icon: LayoutGrid, permission: "antibodies.view", feature: "citometria" },
-  { title: "Registro", href: "/historial", icon: History },
-  { title: "Mis SofIAs", href: "/dispositivos", icon: Bot, permission: "sofia.use", feature: "sofia" },
-  { title: "Documentos", href: "/documents", icon: FolderOpen, permission: "documents.view" },
-  { title: "Gastos", href: "/expenditures", icon: DollarSign, permission: "expenditures.view" },
-  { title: "Correo", href: "/correo", icon: Mail },
-  { title: "Admin", href: "/admin", icon: Shield, permissionAny: PERMISOS_PANEL_ADMIN },
+  { title: "Panel de control", href: "/dashboard", icon: ShoppingCart, group: "pedidos" },
+  { title: "Proveedores", href: "/vendors", icon: Users, permission: "vendors.view", group: "pedidos" },
+  { title: "Documentos", href: "/documents", icon: FolderOpen, permission: "documents.view", group: "pedidos" },
+  { title: "Gastos", href: "/expenditures", icon: DollarSign, permission: "expenditures.view", group: "pedidos" },
+  { title: "Registro", href: "/historial", icon: History, group: "pedidos" },
+  { title: "Inventario", href: "/inventory", icon: Warehouse, permission: "inventory.view", group: "laboratorio" },
+  { title: "Anticuerpos", href: "/antibodies", icon: FlaskConical, permission: "antibodies.view", feature: "citometria", group: "laboratorio" },
+  { title: "Paneles", href: "/panels", icon: LayoutGrid, permission: "antibodies.view", feature: "citometria", group: "laboratorio" },
+  { title: "Correo", href: "/correo", icon: Mail, group: "administracion" },
+  { title: "Mis SofIAs", href: "/dispositivos", icon: Bot, permission: "sofia.use", feature: "sofia", group: "administracion" },
+  { title: "Admin", href: "/admin", icon: Shield, permissionAny: PERMISOS_PANEL_ADMIN, group: "administracion" },
 ];
 
 /** Paginas que no salen en el menu pero si necesitan titulo en la cabecera. */
