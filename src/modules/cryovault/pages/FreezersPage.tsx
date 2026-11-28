@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
-import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
+import { VistaPreviaImagen } from '@/modules/cryovault/components/VistaPreviaImagen';
 import { syncFreezerZones } from '@/modules/cryovault/lib/freezerZones';
 import { syncRackZones } from '@/modules/cryovault/lib/rackZones';
 import { useAuth } from '@/modules/cryovault/auth';
@@ -193,7 +193,7 @@ export function FreezersPage() {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImageFile(file); setImagePreview(URL.createObjectURL(file));
+    setImageFile(file); setImagePreview(null);
   };
   const handleStep1Next = (e: React.FormEvent) => {
     e.preventDefault(); setFormError('');
@@ -342,16 +342,16 @@ export function FreezersPage() {
                 <label className="text-sm font-medium text-gray-700">Foto (opcional)</label>
                 <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
                 <div className="flex items-center gap-3">
-                  {imagePreview && (
+                  {(imageFile || imagePreview) && (
                     <div className="relative flex-shrink-0">
-                      <img src={urlImagenSegura(imagePreview)} alt="preview" className="w-16 h-16 rounded-lg object-cover border border-gray-200" />
+                      <VistaPreviaImagen file={imageFile} url={imagePreview} alt="preview" className="w-16 h-16 rounded-lg object-cover border border-gray-200" />
                       <button type="button" onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5">
                         <X className="w-3 h-3 text-white" />
                       </button>
                     </div>
                   )}
                   <button type="button" onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-100 transition-colors">
-                    <Upload className="w-4 h-4" /> {imagePreview ? 'Cambiar foto' : 'Subir foto'}
+                    <Upload className="w-4 h-4" /> {(imageFile || imagePreview) ? 'Cambiar foto' : 'Subir foto'}
                   </button>
                 </div>
               </div>

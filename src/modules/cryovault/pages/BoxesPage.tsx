@@ -3,7 +3,7 @@ import { useIsMobile } from '@/modules/cryovault/hooks/useIsMobile';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
-import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
+import { VistaPreviaImagen } from '@/modules/cryovault/components/VistaPreviaImagen';
 import { useAuth } from '@/modules/cryovault/auth';
 import { AppLayout } from '@/modules/cryovault/components/CvLayout';
 import { Button } from '@/components/ui/button';
@@ -825,14 +825,14 @@ export function BoxesPage() {
                   const file = e.target.files?.[0];
                   if (!file) return;
                   setImageFile(file);
-                  setImagePreview(URL.createObjectURL(file));
+                  setImagePreview(null);
                 }}
                 className="hidden"
               />
               <div className="flex items-center gap-3">
-                {imagePreview && (
+                {(imageFile || imagePreview) && (
                   <div className="relative flex-shrink-0">
-                    <img src={urlImagenSegura(imagePreview)} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <VistaPreviaImagen file={imageFile} url={imagePreview} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button
                       type="button"
                       onClick={() => { setImageFile(null); setImagePreview(null); }}
@@ -848,7 +848,7 @@ export function BoxesPage() {
                   className="flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-xs text-gray-600 hover:bg-gray-100 transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  {imagePreview ? 'Cambiar foto' : 'Subir foto'}
+                  {(imageFile || imagePreview) ? 'Cambiar foto' : 'Subir foto'}
                 </button>
               </div>
             </div>

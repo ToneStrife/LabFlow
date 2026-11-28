@@ -5,7 +5,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { readSheetRows, buildXlsxBlob } from '@/modules/cryovault/lib/xlsx-io';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
-import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
+import { VistaPreviaImagen } from '@/modules/cryovault/components/VistaPreviaImagen';
 import type { TablesUpdate } from '@/modules/cryovault/lib/db-types';
 import { useAuth } from '@/modules/cryovault/auth';
 import { AppLayout } from '@/modules/cryovault/components/CvLayout';
@@ -2037,16 +2037,16 @@ export function BoxDetailPage() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-gray-700">Foto (opcional)</label>
-              <input ref={editBoxImageRef} type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setEditBoxImageFile(f); setEditBoxImagePreview(URL.createObjectURL(f)); }} className="hidden" />
+              <input ref={editBoxImageRef} type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setEditBoxImageFile(f); setEditBoxImagePreview(null); }} className="hidden" />
               <div className="flex items-center gap-3">
-                {editBoxImagePreview && (
+                {(editBoxImageFile || editBoxImagePreview) && (
                   <div className="relative flex-shrink-0">
-                    <img src={urlImagenSegura(editBoxImagePreview)} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <VistaPreviaImagen file={editBoxImageFile} url={editBoxImagePreview} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button type="button" onClick={() => { setEditBoxImageFile(null); setEditBoxImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5"><X className="w-3 h-3 text-white" /></button>
                   </div>
                 )}
                 <button type="button" onClick={() => editBoxImageRef.current?.click()} className="flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600 hover:bg-gray-100 transition-colors">
-                  <Upload className="w-3.5 h-3.5" /> {editBoxImagePreview ? 'Cambiar foto' : 'Subir foto'}
+                  <Upload className="w-3.5 h-3.5" /> {(editBoxImageFile || editBoxImagePreview) ? 'Cambiar foto' : 'Subir foto'}
                 </button>
               </div>
             </div>

@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
-import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
+import { VistaPreviaImagen } from '@/modules/cryovault/components/VistaPreviaImagen';
 import { useAuth } from '@/modules/cryovault/auth';
 import { AppLayout } from '@/modules/cryovault/components/CvLayout';
 import { Button } from '@/components/ui/button';
@@ -734,7 +734,7 @@ export function FreezerDetailPage() {
   };
   const closeDialog = () => { setShowDialog(false); setEditBox(null); setForm(emptyBoxForm); setImageFile(null); setImagePreview(null); };
   const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); setFormError(''); if (!form.name.trim()) return setFormError('El nombre es obligatorio'); saveMutation.mutate(form); };
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; setImageFile(file); setImagePreview(URL.createObjectURL(file)); };
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; setImageFile(file); setImagePreview(null); };
   const openCreateRack = () => {
     setEditRack(null);
     setRackForm({ ...emptyRackForm, shelf_number: freezerZones[0] ? String(freezerZones[0].zone_number) : '1' });
@@ -786,7 +786,7 @@ export function FreezerDetailPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setRackImageFile(file);
-    setRackImagePreview(URL.createObjectURL(file));
+    setRackImagePreview(null);
   };
   const toggleZone = (zoneId: string) => setCollapsedZones((p) => ({ ...p, [zoneId]: !p[zoneId] }));
   const handleUnassign = (boxId: string) => moveBoxMutation.mutate({ boxId, shelfNumber: null, rackId: null, rackShelfNumber: null });
@@ -1257,14 +1257,14 @@ export function FreezerDetailPage() {
               <label className="text-sm font-medium text-gray-700">Foto (opcional)</label>
               <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
               <div className="flex items-center gap-3">
-                {imagePreview && (
+                {(imageFile || imagePreview) && (
                   <div className="relative flex-shrink-0">
-                    <img src={urlImagenSegura(imagePreview)} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <VistaPreviaImagen file={imageFile} url={imagePreview} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button type="button" onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5"><X className="w-3 h-3 text-white" /></button>
                   </div>
                 )}
                 <button type="button" onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600 hover:bg-gray-100 transition-colors">
-                  <Upload className="w-3.5 h-3.5" /> {imagePreview ? 'Cambiar foto' : 'Subir foto'}
+                  <Upload className="w-3.5 h-3.5" /> {(imageFile || imagePreview) ? 'Cambiar foto' : 'Subir foto'}
                 </button>
               </div>
             </div>
@@ -1331,14 +1331,14 @@ export function FreezerDetailPage() {
               <label className="text-sm font-medium text-gray-700">Foto (opcional)</label>
               <input ref={rackFileInputRef} type="file" accept="image/*" onChange={handleRackImageChange} className="hidden" />
               <div className="flex items-center gap-3">
-                {rackImagePreview && (
+                {(rackImageFile || rackImagePreview) && (
                   <div className="relative flex-shrink-0">
-                    <img src={urlImagenSegura(rackImagePreview)} alt="preview rack" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <VistaPreviaImagen file={rackImageFile} url={rackImagePreview} alt="preview rack" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button type="button" onClick={() => { setRackImageFile(null); setRackImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5"><X className="w-3 h-3 text-white" /></button>
                   </div>
                 )}
                 <button type="button" onClick={() => rackFileInputRef.current?.click()} className="flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600 hover:bg-gray-100 transition-colors">
-                  <Upload className="w-3.5 h-3.5" /> {rackImagePreview ? 'Cambiar foto' : 'Subir foto'}
+                  <Upload className="w-3.5 h-3.5" /> {(rackImageFile || rackImagePreview) ? 'Cambiar foto' : 'Subir foto'}
                 </button>
               </div>
             </div>
