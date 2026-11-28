@@ -81,6 +81,7 @@ interface ProductDraft {
   applications: AbApplication[];
   reactivity: string;
   host_species: string;
+  box: string;
   sede_id: string | null;
   host_target: string;
   isotype: string;
@@ -94,7 +95,7 @@ interface ProductDraft {
 }
 
 const emptyDraft: ProductDraft = {
-  marker: "", fluorochrome: "", clone: "", applications: ["flow"], reactivity: "", host_species: "", sede_id: null, host_target: "", isotype: "", vendor_name: "",
+  marker: "", fluorochrome: "", clone: "", applications: ["flow"], reactivity: "", host_species: "", box: "", sede_id: null, host_target: "", isotype: "", vendor_name: "",
   catalog_number: "", format: "", working_dilution: "", titrated_on: "", titrated_by: "", notes: "",
 };
 
@@ -107,6 +108,7 @@ const draftOf = (p?: AbProduct): ProductDraft =>
         applications: p.applications ?? ["flow"],
         reactivity: (p.reactivity ?? []).join(", "),
         host_species: p.host_species ?? "",
+        box: p.box ?? "",
         sede_id: p.sede_id,
         host_target: p.host_target ?? "",
         isotype: p.isotype ?? "",
@@ -180,6 +182,7 @@ const ProductDialog: React.FC<{
           applications: d.applications,
           reactivity: parseSpeciesList(d.reactivity),
           host_species: nn(d.host_species),
+          box: nn(d.box),
           clone: nn(d.clone),
           host_target: nn(d.host_target),
           isotype: nn(d.isotype),
@@ -240,6 +243,7 @@ const ProductDialog: React.FC<{
             <datalist id="ab-species-list">{KNOWN_SPECIES.map((s) => <option key={s} value={s} />)}</datalist>
           </Field>
           <Field label="Hecho en (huésped)"><Input value={d.host_species} onChange={set("host_species")} list="ab-species-list" placeholder="Ratón, Conejo…" /></Field>
+          <Field label="Caja"><Input value={d.box} onChange={set("box")} placeholder="Caja 3, Caja WB secundarios…" /></Field>
           <Field label="Sede">
             <Select value={d.sede_id ?? "__lab__"} onValueChange={(v) => setD((x) => ({ ...x, sede_id: v === "__lab__" ? null : v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -284,7 +288,8 @@ const VialsDialog: React.FC<{
   const today = new Date().toISOString().slice(0, 10);
 
   React.useEffect(() => {
-    if (product) setForm({ lot: "", received_at: today, expires_at: "", location: "", status: "sealed" });
+    // La ubicación del vial empieza siendo la caja del anticuerpo
+    if (product) setForm({ lot: "", received_at: today, expires_at: "", location: product.box ?? "", status: "sealed" });
   }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!product) return null;
@@ -537,7 +542,7 @@ const Antibodies = () => {
         <div className="relative w-full sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-9 pl-9" value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder="Marcador, conjugado, clon, especie, casa, referencia o detector (B14)…" />
+            placeholder="Marcador, conjugado, clon, especie, caja, casa, referencia o detector…" />
         </div>
         <Select value={species} onValueChange={setSpecies}>
           <SelectTrigger className="h-9 w-full sm:w-44" aria-label="Especie"><SelectValue /></SelectTrigger>
@@ -579,6 +584,7 @@ const Antibodies = () => {
               {showDetector && <TableHead>Detector</TableHead>}
               <TableHead>Clon</TableHead>
               <TableHead>Especie</TableHead>
+              <TableHead>Caja</TableHead>
               <TableHead>Casa / ref.</TableHead>
               <TableHead>Dilución</TableHead>
               <TableHead>Último precio</TableHead>
@@ -589,7 +595,7 @@ const Antibodies = () => {
           </TableHeader>
           <TableBody>
             {pagination.pageItems.length === 0 && (
-              <TableRow><TableCell colSpan={12} className="py-8 text-center text-muted-foreground">
+              <TableRow><TableCell colSpan={13} className="py-8 text-center text-muted-foreground">
                 {inScope.length ? "Ningún anticuerpo coincide." : "Aún no hay anticuerpos en esta sede. Añade el primero o importa un Excel."}
               </TableCell></TableRow>
             )}
@@ -619,6 +625,7 @@ const Antibodies = () => {
                   {(p.reactivity ?? []).join(", ") || "—"}
                   {p.host_species && <div className="text-muted-foreground">hecho en {p.host_species.toLowerCase()}</div>}
                 </TableCell>
+                <TableCell>{p.box ?? "—"}</TableCell>
                 <TableCell className="text-xs">
                   {p.vendor_name ?? "—"}<div className="text-muted-foreground">{p.catalog_number}</div>
                 </TableCell>
