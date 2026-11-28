@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { emailsDeMisLabs } from "../_shared/lab-auth.ts";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
 const corsHeaders = {
@@ -8,7 +9,6 @@ const corsHeaders = {
 };
 
 const BUCKET_NAME = "LabFlow";
-const CORREO_NICETO = "niceto@go.ugr.es";
 
 const normalizeEmail = (addr: string): string => addr.trim().toLowerCase();
 
@@ -221,15 +221,19 @@ serve(async (req) => {
       smtpPassword = normalizeSmtpPassword(String(account.smtp_password));
     }
 
-    // Remitentes permitidos: default + niceto@ + cualquier email en smtp_accounts.
+    // Remitentes permitidos: la identidad por defecto de la plataforma y los
+    // buzones con cuenta SMTP de personas de MIS laboratorios. Antes valía
+    // cualquier cuenta de cualquier lab.
     const { data: accountEmails } = await supabaseAdmin
       .from("smtp_accounts")
       .select("email");
+    const correosDeMisLabs = await emailsDeMisLabs(supabaseAdmin, user.id);
 
     const remitentesPermitidos = new Set([
       ...defaultIdentities,
-      normalizeEmail(CORREO_NICETO),
-      ...(accountEmails || []).map((row: { email: string }) => normalizeEmail(row.email)),
+      ...(accountEmails || [])
+        .map((row: { email: string }) => normalizeEmail(row.email))
+        .filter((correo: string) => correosDeMisLabs.has(correo)),
     ]);
 
     if (fromPedido && !remitentesPermitidos.has(normalizeEmail(fromPedido))) {

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { ACTIVE_LAB_SLUG } from '@/lib/lab-host';
 
 function looksLikeSupabaseHttpUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -48,4 +49,28 @@ if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
   );
 }
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+/**
+ * Añade `x-lab-slug` (el lab de la subweb) a las llamadas de datos y archivos.
+ * Las políticas RLS lo usan para acotar al lab activo a quien pertenezca a
+ * varios. No se añade a las funciones Edge: su CORS tiene una lista fija de
+ * cabeceras y la petición fallaría.
+ */
+const fetchConLab: typeof fetch = (input, init) => {
+  const url =
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!url.includes("/rest/v1/") && !url.includes("/storage/v1/")) {
+    return fetch(input, init);
+  }
+  if (input instanceof Request && !init) {
+    const peticion = new Request(input);
+    peticion.headers.set("x-lab-slug", ACTIVE_LAB_SLUG);
+    return fetch(peticion);
+  }
+  const headers = new Headers(init?.headers);
+  headers.set("x-lab-slug", ACTIVE_LAB_SLUG);
+  return fetch(input, { ...init, headers });
+};
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  global: { fetch: fetchConLab },
+});

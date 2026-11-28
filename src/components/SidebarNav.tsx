@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { navItems } from "@/lib/navigation";
 import { useCan } from "@/hooks/use-permissions";
+import { useLabHost } from "@/components/LabHostProvider";
 
 interface SidebarNavProps extends React.HTMLAttributes<HTMLElement> {
   isMobile?: boolean;
@@ -11,6 +12,7 @@ interface SidebarNavProps extends React.HTMLAttributes<HTMLElement> {
 
 export function SidebarNav({ className, onLinkClick, ...props }: SidebarNavProps) {
   const { can, cargandoPermisos } = useCan();
+  const { hasFeature } = useLabHost();
 
   if (cargandoPermisos) {
     return (
@@ -20,11 +22,13 @@ export function SidebarNav({ className, onLinkClick, ...props }: SidebarNavProps
     );
   }
 
-  const visibleNavItems = navItems.filter((item) =>
-    item.permissionAny?.length
-      ? item.permissionAny.some((permiso) => can(permiso))
-      : can(item.permission)
-  );
+  const visibleNavItems = navItems
+    .filter((item) => !item.feature || hasFeature(item.feature))
+    .filter((item) =>
+      item.permissionAny?.length
+        ? item.permissionAny.some((permiso) => can(permiso))
+        : can(item.permission)
+    );
 
   return (
     <nav className={cn("flex flex-col space-y-0.5", className)} {...props}>

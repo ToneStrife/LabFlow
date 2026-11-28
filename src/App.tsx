@@ -17,6 +17,8 @@ import { PERMISOS_PANEL_ADMIN } from "@/lib/admin-access";
 import { ReceiveWizardProvider } from "./components/ReceiveWizardProvider";
 import { SedeContextProvider } from "./components/SedeContextProvider";
 import { LabsCatalogProvider } from "./components/LabsCatalogProvider";
+import { LabHostProvider, useLabHost } from "./components/LabHostProvider";
+import LabAccessGate from "./components/LabAccessGate";
 import SedeThemeEffect from "./components/SedeThemeEffect";
 
 // Estas paginas arrastran las librerias pesadas (graficas, editor de texto
@@ -62,9 +64,12 @@ const PrivateRoute: React.FC<{
   children: React.ReactNode;
   requiredPermission?: string;
   requiredAnyPermission?: readonly string[];
-}> = ({ children, requiredPermission, requiredAnyPermission }) => {
+  /** Función del lab (sofia, citometria…) que debe estar activa. */
+  feature?: string;
+}> = ({ children, requiredPermission, requiredAnyPermission, feature }) => {
   const { session, profile, loading } = useSession();
   const { can, cargandoPermisos } = useCan();
+  const { hasFeature } = useLabHost();
 
   if (loading) {
     return (
@@ -76,6 +81,10 @@ const PrivateRoute: React.FC<{
 
   if (!session) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (feature && !hasFeature(feature)) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   if (session && !profile) {
@@ -143,7 +152,7 @@ const AppRoutes = () => {
         <Route path="/expenditures" element={<PrivateRoute requiredPermission="expenditures.view"><Expenditures /></PrivateRoute>} />
         <Route path="/documents" element={<PrivateRoute requiredPermission="documents.view"><Documentos /></PrivateRoute>} />
         <Route path="/historial" element={<PrivateRoute><Historial /></PrivateRoute>} />
-        <Route path="/dispositivos" element={<PrivateRoute requiredPermission="sofia.use"><Dispositivos /></PrivateRoute>} />
+        <Route path="/dispositivos" element={<PrivateRoute requiredPermission="sofia.use" feature="sofia"><Dispositivos /></PrivateRoute>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </React.Suspense>
@@ -157,6 +166,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <LabHostProvider>
       <HashRouter future={{ v7_relativeSplatPath: true }}>
         <SessionContextProvider>
           <SedeContextProvider>
@@ -165,13 +175,16 @@ const App = () => (
               <FirebaseInitializer />
             </React.Suspense>
             <LabsCatalogProvider>
+            <LabAccessGate>
             <ReceiveWizardProvider>
               <AppRoutes />
             </ReceiveWizardProvider>
+            </LabAccessGate>
             </LabsCatalogProvider>
           </SedeContextProvider>
         </SessionContextProvider>
       </HashRouter>
+      </LabHostProvider>
     </TooltipProvider>
   </QueryClientProvider>
   </ThemeProvider>

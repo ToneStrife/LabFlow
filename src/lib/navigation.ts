@@ -22,6 +22,8 @@ export interface NavItem {
   permission?: string;
   /** Basta con uno de estos. Si está, manda sobre `permission`. */
   permissionAny?: readonly string[];
+  /** Función del lab que debe estar activa (p. ej. "sofia", "citometria"). */
+  feature?: string;
 }
 
 /**
@@ -34,7 +36,7 @@ export const navItems: NavItem[] = [
   { title: "Proveedores", href: "/vendors", icon: Users, permission: "vendors.view" },
   { title: "Inventario", href: "/inventory", icon: Warehouse, permission: "inventory.view" },
   { title: "Registro", href: "/historial", icon: History },
-  { title: "Mis SofIAs", href: "/dispositivos", icon: Bot, permission: "sofia.use" },
+  { title: "Mis SofIAs", href: "/dispositivos", icon: Bot, permission: "sofia.use", feature: "sofia" },
   { title: "Documentos", href: "/documents", icon: FolderOpen, permission: "documents.view" },
   { title: "Gastos", href: "/expenditures", icon: DollarSign, permission: "expenditures.view" },
   { title: "Correo", href: "/correo", icon: Mail },

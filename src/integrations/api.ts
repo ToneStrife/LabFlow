@@ -125,16 +125,19 @@ interface InviteUserData {
   first_name?: string;
   last_name?: string;
   role?: Profile['role'];
+  /** Laboratorio al que se invita (el de esta subweb). */
+  labId: string;
 }
 
 export const apiInviteUser = async (data: InviteUserData): Promise<any> => {
-  const { email, first_name, last_name, role } = data;
+  const { email, first_name, last_name, role, labId } = data;
 
   return invocarFuncionDeUsuarios('invite-user', {
     email,
     first_name,
     last_name,
     role,
+    labId,
     redirectTo: buildAuthReturnUrl(),
   });
 };

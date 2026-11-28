@@ -4,6 +4,7 @@ import { setSedesCatalog, sedeFromRecord, SEDES_FALLBACK, type Sede } from "@/li
 import type { Lab, LabMember } from "@/data/types";
 import { useSession } from "@/components/SessionContextProvider";
 import { isAdmin } from "@/lib/permissions";
+import { useLabHost } from "@/components/LabHostProvider";
 
 interface LabsCatalogContextValue {
   labs: Lab[];
@@ -21,10 +22,15 @@ export const LabsCatalogProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const { data: sedeRows = [], isLoading: loadingSedes } = useSedes();
   const { data: memberships = [], isLoading: loadingMembers } = useMyLabMemberships();
 
+  const { lab: labActivo } = useLabHost();
+
+  // Quien pertenece a varios labs recibe las sedes de todos; esta subweb solo
+  // enseña las de su lab.
   const sedes = useMemo(() => {
-    if (!sedeRows.length) return SEDES_FALLBACK;
-    return sedeRows.map(sedeFromRecord);
-  }, [sedeRows]);
+    const propias = labActivo ? sedeRows.filter((s) => s.lab_id === labActivo.id) : sedeRows;
+    if (!propias.length) return labActivo ? [] : SEDES_FALLBACK;
+    return propias.map(sedeFromRecord);
+  }, [sedeRows, labActivo]);
 
   useEffect(() => {
     setSedesCatalog(sedes);

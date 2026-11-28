@@ -10,7 +10,8 @@ const corsHeaders = {
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_ITEMS = 50;
-const MODELOS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+// «gemini-flash-latest» apunta siempre al Flash vigente: si Google retira un modelo concreto, no se rompe la lectura.
+const MODELOS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"];
 
 const ALLOWED_MIMES = new Set([
   "application/pdf",

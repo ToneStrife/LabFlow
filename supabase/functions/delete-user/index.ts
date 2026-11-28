@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { esAdminSobreTodos } from '../_shared/lab-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,18 +37,6 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    const { data: callerProfile, error: profileError } = await supabaseAdmin
-      .from('profiles')
-      .select('role')
-      .eq('id', caller.id)
-      .single();
-
-    if (profileError || callerProfile?.role !== 'Admin') {
-      console.error('Edge Function: Forbidden - Caller is not an Admin. Profile error:', profileError?.message, 'Caller role:', callerProfile?.role);
-      return new Response(JSON.stringify({ error: 'Forbidden: Only Admins can delete users' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
-
-    // The caller is an Admin, proceed with deletion
     const { userIdToDelete } = await req.json();
 
     if (!userIdToDelete) {
@@ -58,6 +47,20 @@ serve(async (req) => {
     // Prevent an admin from deleting themselves
     if (caller.id === userIdToDelete) {
       return new Response(JSON.stringify({ error: 'Forbidden: An admin cannot delete their own account via this function.' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // Solo se puede borrar la cuenta entera de alguien si se administran TODOS
+    // sus laboratorios; si pertenece a otros, hay que quitarlo de tu lab.
+    const { data: objetivo } = await supabaseAdmin
+      .from('profiles')
+      .select('is_owner')
+      .eq('id', userIdToDelete)
+      .maybeSingle();
+    if (objetivo?.is_owner) {
+      return new Response(JSON.stringify({ error: 'Forbidden: no se puede borrar al propietario.' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    if (!(await esAdminSobreTodos(supabaseAdmin, caller.id, userIdToDelete))) {
+      return new Response(JSON.stringify({ error: 'Forbidden: esa persona pertenece a otros laboratorios o no es de tu laboratorio. Quítala de tu laboratorio en su lugar.' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // 2. Delete the user from auth.users (this will cascade delete from public.profiles due to foreign key constraint)
