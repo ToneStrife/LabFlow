@@ -17,10 +17,10 @@ interface LabsCatalogContextValue {
 const LabsCatalogContext = React.createContext<LabsCatalogContextValue | undefined>(undefined);
 
 export const LabsCatalogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { profile } = useSession();
+  const { profile, session } = useSession();
   const { data: labs = [], isLoading: loadingLabs } = useLabs();
   const { data: sedeRows = [], isLoading: loadingSedes } = useSedes();
-  const { data: memberships = [], isLoading: loadingMembers } = useMyLabMemberships();
+  const { data: memberships = [], isLoading: loadingMembers } = useMyLabMemberships(session?.user?.id);
 
   const { lab: labActivo } = useLabHost();
 

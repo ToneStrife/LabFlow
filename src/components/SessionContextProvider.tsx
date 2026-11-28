@@ -143,10 +143,11 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
 
         fetchSessionAndProfile(nextSession);
 
-        // Invalidar consultas relacionadas con el usuario
-        queryClient.invalidateQueries({ queryKey: ["session"] });
-        queryClient.invalidateQueries({ queryKey: ["allProfiles"] });
-        queryClient.invalidateQueries({ queryKey: ["accountManagers"] });
+        // Ha cambiado la persona: todo lo que se pidió antes (sin sesión o con
+        // otra cuenta) ya no vale. En particular las pertenencias a laboratorios,
+        // que sin sesión vienen vacías: si se quedaran en caché, la puerta de
+        // acceso al lab dejaría fuera a quien acaba de entrar.
+        queryClient.invalidateQueries();
       } else if (event === 'SIGNED_OUT') {
         usuarioCargadoRef.current = null;
         setSession(null);
