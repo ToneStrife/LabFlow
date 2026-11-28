@@ -1,0 +1,16 @@
+{
+  "_comentario": "Plantilla. Copiar a mapeo.json (que NO se sube a git: lleva correos de personas) y rellenar.",
+  "labDestino": "<uuid del lab de LabFlow que recibe los datos>",
+  "laboratorioOrigenPrincipal": "default_lab",
+  "sedePorCongelador": {
+    "Nombre del congelador en CryoVault": "id-de-sede-en-labflow",
+    "Otro congelador sin sede": null
+  },
+  "sedePorDefecto": null,
+  "_equivalenciasEmail": "Email en CryoVault -> email de la misma persona en LabFlow (en minúsculas).",
+  "equivalenciasEmail": {
+    "persona@correo-antiguo.es": "persona@correo-nuevo.es"
+  },
+  "_usuariosIgnorados": "Cuentas de CryoVault que no pasan a LabFlow: no generan aviso. Sus registros quedan sin autor.",
+  "usuariosIgnorados": []
+}

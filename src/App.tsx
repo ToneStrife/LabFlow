@@ -47,6 +47,18 @@ const Historial = React.lazy(() => import("./pages/Historial"));
 const Dispositivos = React.lazy(() => import("./pages/Dispositivos"));
 const Correo = React.lazy(() => import("./pages/Correo"));
 
+// Módulo CryoVault (congeladores, cajas y muestras). Va aparte del resto: pesa
+// (arrastrar y soltar, lector de QR, hojas de cálculo) y solo lo ven los labs
+// con la función `cryovault`.
+const CvDashboard = React.lazy(() => import("./modules/cryovault/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const CvFreezers = React.lazy(() => import("./modules/cryovault/pages/FreezersPage").then((m) => ({ default: m.FreezersPage })));
+const CvFreezerDetail = React.lazy(() => import("./modules/cryovault/pages/FreezerDetailPage").then((m) => ({ default: m.FreezerDetailPage })));
+const CvBoxes = React.lazy(() => import("./modules/cryovault/pages/BoxesPage").then((m) => ({ default: m.BoxesPage })));
+const CvBoxDetail = React.lazy(() => import("./modules/cryovault/pages/BoxDetailPage").then((m) => ({ default: m.BoxDetailPage })));
+const CvSearch = React.lazy(() => import("./modules/cryovault/pages/SearchPage").then((m) => ({ default: m.SearchPage })));
+const CvReports = React.lazy(() => import("./modules/cryovault/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
+const CvSettings = React.lazy(() => import("./modules/cryovault/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -159,6 +171,16 @@ const AppRoutes = () => {
         <Route path="/documents" element={<PrivateRoute requiredPermission="documents.view"><Documentos /></PrivateRoute>} />
         <Route path="/historial" element={<PrivateRoute><Historial /></PrivateRoute>} />
         <Route path="/dispositivos" element={<PrivateRoute requiredPermission="sofia.use" feature="sofia"><Dispositivos /></PrivateRoute>} />
+        <Route path="/cryovault" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvDashboard /></PrivateRoute>} />
+        <Route path="/cryovault/freezers" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvFreezers /></PrivateRoute>} />
+        <Route path="/cryovault/freezers/:id" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvFreezerDetail /></PrivateRoute>} />
+        <Route path="/cryovault/freezers/:freezerId/box/:boxId" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvBoxDetail /></PrivateRoute>} />
+        <Route path="/cryovault/box/:boxId" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvBoxDetail /></PrivateRoute>} />
+        <Route path="/cryovault/boxes" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvBoxes /></PrivateRoute>} />
+        <Route path="/cryovault/samples" element={<Navigate to="/cryovault/search" replace />} />
+        <Route path="/cryovault/search" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvSearch /></PrivateRoute>} />
+        <Route path="/cryovault/reports" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvReports /></PrivateRoute>} />
+        <Route path="/cryovault/settings" element={<PrivateRoute requiredPermission="cryovault.freezers" feature="cryovault"><CvSettings /></PrivateRoute>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </React.Suspense>

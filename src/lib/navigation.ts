@@ -11,6 +11,7 @@ import {
   History,
   Bot,
   Mail,
+  Snowflake,
   type LucideIcon,
 } from "lucide-react";
 import { Profile } from "@/data/types";
@@ -53,6 +54,7 @@ export const navItems: NavItem[] = [
   { title: "Inventario", href: "/inventory", icon: Warehouse, permission: "inventory.view", group: "laboratorio" },
   { title: "Anticuerpos", href: "/antibodies", icon: FlaskConical, permission: "antibodies.view", feature: "citometria", group: "laboratorio" },
   { title: "Paneles", href: "/panels", icon: LayoutGrid, permission: "antibodies.view", feature: "citometria", group: "laboratorio" },
+  { title: "CryoVault", href: "/cryovault", icon: Snowflake, permission: "cryovault.view", feature: "cryovault", group: "laboratorio" },
   { title: "Correo", href: "/correo", icon: Mail, group: "administracion" },
   { title: "Mis SofIAs", href: "/dispositivos", icon: Bot, permission: "sofia.use", feature: "sofia", group: "administracion" },
   { title: "Admin", href: "/admin", icon: Shield, permissionAny: PERMISOS_PANEL_ADMIN, group: "administracion" },
@@ -71,6 +73,7 @@ const TITULOS_EXTRA: Record<string, string> = {
 export const getPageTitle = (pathname: string): string => {
   if (pathname.startsWith("/requests/")) return "Detalle de solicitud";
   if (pathname.startsWith("/panels/")) return "Panel de citometría";
+  if (pathname.startsWith("/cryovault")) return "CryoVault";
   const item = navItems.find((i) => i.href === pathname);
   if (item) return item.title;
   return TITULOS_EXTRA[pathname] ?? "LabFlow";

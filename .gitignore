@@ -28,3 +28,6 @@ dist-ssr
 
 # Ficheros temporales del CLI de Supabase
 supabase/.temp/
+
+# CryoVault: el mapeo de usuarios lleva correos de personas
+scripts/cryovault/mapeo.json
