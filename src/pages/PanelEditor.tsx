@@ -29,7 +29,7 @@ import {
 import type { InventoryItem } from "@/hooks/use-inventory";
 import { useDetectors, useDilutionHistory, usePanel, useSavePanel, useSpectra } from "@/hooks/use-panels";
 import { useCan } from "@/hooks/use-permissions";
-import { abLabel, abNorm, summarizeStock, type AbProduct, type AbVial } from "@/lib/antibodies";
+import { abLabel, abNorm, inSede, summarizeStock, type AbProduct, type AbVial } from "@/lib/antibodies";
 import {
   bumpVersion,
   calcPanel,
@@ -183,10 +183,12 @@ const PanelEditor = () => {
   const detectorList = React.useMemo(() => detectors.data ?? [], [detectors.data]);
   const detectorOrder = React.useMemo(() => new Map(detectorList.map((d) => [d.detector, d.sort_order])), [detectorList]);
   const laserOf = React.useMemo(() => new Map(detectorList.map((d) => [d.detector, d.laser_name])), [detectorList]);
-  const productOptions = React.useMemo(
-    () => new Map((products.data ?? []).map((p) => [productOptionLabel(p), p])),
-    [products.data],
+  // Para un panel solo valen los anticuerpos de citometría de la sede elegida
+  const flowProducts = React.useMemo(
+    () => (products.data ?? []).filter((p) => (p.applications ?? ["flow"]).includes("flow") && inSede(p, sedeActiva)),
+    [products.data, sedeActiva],
   );
+  const productOptions = React.useMemo(() => new Map(flowProducts.map((p) => [productOptionLabel(p), p])), [flowProducts]);
 
   const stock = React.useMemo(() => {
     const byProduct = new Map<string, AbVial[]>();
@@ -261,7 +263,7 @@ const PanelEditor = () => {
     suggestDilution(dilutions.data?.get(p.id) ?? [], panel.tissue ?? null, panel.id, p.working_dilution);
   const candidatesFor = (marker: string) => {
     const canon = markerCanon(marker);
-    return canon ? (products.data ?? []).filter((p) => markerCanon(p.marker) === canon) : [];
+    return canon ? flowProducts.filter((p) => markerCanon(p.marker) === canon) : [];
   };
   const stockLabel = (productId: string) => {
     const st = stock.get(productId);
@@ -291,7 +293,7 @@ const PanelEditor = () => {
   // le asigna el anticuerpo del inventario que haya en stock y no choque con lo
   // que ya lleva el panel; el resto queda para elegir a mano en su ficha.
   const addMarkers = () => {
-    const known = new Set((products.data ?? []).map((p) => markerCanon(p.marker)));
+    const known = new Set(flowProducts.map((p) => markerCanon(p.marker)));
     const parseFluor = (text: string): { marker: string; fluorId: string | null } => {
       const words = text.split(/\s+/);
       for (let k = 1; k < words.length; k++) {
