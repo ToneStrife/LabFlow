@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { importKey, type ImportRow } from "@/lib/antibody-import";
 import type {
   AbLastPrice,
   AbMarkerAlias,
@@ -169,4 +170,97 @@ export const useDeleteAbVial = () => {
     },
     onError: (e) => toast.error("No se pudo eliminar el vial.", { description: e.message }),
   });
+};
+
+// ---------------------------------------------------------------- importar
+export interface ImportOutcome {
+  products: number;
+  vials: number;
+  failed: { line: number; message: string }[];
+}
+
+/**
+ * Guarda las filas de una importación, una a una: si una falla, las demás
+ * siguen y el fallo se devuelve con su número de fila.
+ * `existing` son los productos que ya hay (por clave de importKey): a esos solo
+ * se les añaden los viales.
+ */
+export const runAntibodyImport = async (opts: {
+  rows: ImportRow[];
+  existing: Map<string, AbProduct>;
+  sedeId: string | null;
+  onProgress?: (done: number) => void;
+}): Promise<ImportOutcome> => {
+  const out: ImportOutcome = { products: 0, vials: 0, failed: [] };
+  // Productos creados en esta misma importación: dos filas del mismo anticuerpo con lotes distintos
+  const created = new Map<string, string>();
+  const fluorCache = new Map<string, string | null>();
+  const today = new Date().toISOString().slice(0, 10);
+
+  for (let i = 0; i < opts.rows.length; i++) {
+    const r = opts.rows[i];
+    try {
+      const key = importKey(r);
+      let productId = opts.existing.get(key)?.id ?? created.get(key);
+      if (!productId) {
+        // El conjugado es un fluorocromo si ya está en el catálogo; en citometría, si no está, se crea.
+        let fluorochrome_id: string | null = null;
+        if (r.conjugate) {
+          if (!fluorCache.has(r.conjugate)) {
+            const { data, error } = await supabase.rpc("ab_fluorochrome_id", { p: r.conjugate });
+            if (error) fail(error);
+            fluorCache.set(
+              r.conjugate,
+              (data as string | null) ?? (r.applications.includes("flow") ? await resolveOrCreateFluorochrome(r.conjugate) : null),
+            );
+          }
+          fluorochrome_id = fluorCache.get(r.conjugate) ?? null;
+        }
+        const { data, error } = await supabase
+          .from("ab_products")
+          .insert({
+            sede_id: opts.sedeId,
+            marker: r.marker,
+            fluorochrome_id,
+            conjugate: fluorochrome_id ? null : r.conjugate,
+            clone: r.clone,
+            host_species: r.host_species,
+            host_target: r.host_target,
+            isotype: r.isotype,
+            reactivity: r.reactivity,
+            applications: r.applications,
+            vendor_name: r.vendor_name,
+            catalog_number: r.catalog_number,
+            format: r.format,
+            working_dilution: r.working_dilution,
+            notes: r.notes,
+          })
+          .select("id")
+          .single();
+        if (error) fail(error);
+        productId = (data as { id: string }).id;
+        created.set(key, productId);
+        out.products++;
+      }
+      if (r.units > 0) {
+        const { error } = await supabase.from("ab_vials").insert(
+          Array.from({ length: r.units }, () => ({
+            product_id: productId,
+            sede_id: opts.sedeId,
+            lot: r.lot,
+            received_at: today,
+            expires_at: r.expires_at,
+            location: r.location,
+            status: "sealed",
+          })),
+        );
+        if (error) fail(error);
+        out.vials += r.units;
+      }
+    } catch (e) {
+      out.failed.push({ line: r.line, message: e instanceof Error ? e.message : "Error desconocido" });
+    }
+    opts.onProgress?.(i + 1);
+  }
+  return out;
 };

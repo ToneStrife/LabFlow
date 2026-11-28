@@ -1,4 +1,17 @@
-// Inventario de anticuerpos de citometría: tipos y reglas de avisos/búsqueda.
+// Inventario de anticuerpos (citometría, WB, IHC…): tipos y reglas de avisos/búsqueda.
+
+/** Técnica para la que vale un anticuerpo. */
+export type AbApplication = "flow" | "wb" | "ihc" | "if" | "elisa" | "ip" | "other";
+
+export const AB_APPLICATIONS: { id: AbApplication; label: string; short: string }[] = [
+  { id: "flow", label: "Citometría", short: "Citometría" },
+  { id: "wb", label: "Western blot", short: "WB" },
+  { id: "ihc", label: "Inmunohistoquímica", short: "IHC" },
+  { id: "if", label: "Inmunofluorescencia", short: "IF" },
+  { id: "elisa", label: "ELISA", short: "ELISA" },
+  { id: "ip", label: "Inmunoprecipitación", short: "IP" },
+  { id: "other", label: "Otras", short: "Otras" },
+];
 
 export type VialStatus = "sealed" | "open" | "low" | "empty";
 
@@ -18,8 +31,19 @@ export interface Fluorochrome {
 export interface AbProduct {
   id: string;
   lab_id: string | null;
+  /** Sede a la que pertenece; null = de todo el laboratorio */
+  sede_id: string | null;
   marker: string;
+  /** Fluorocromo de citometría, si lo es */
   fluorochrome_id: string | null;
+  /** Conjugado cuando no es un fluorocromo de citometría (HRP, biotina, sin conjugar) */
+  conjugate: string | null;
+  /** Técnicas para las que vale */
+  applications: AbApplication[];
+  /** Especies con las que reacciona */
+  reactivity: string[];
+  /** Especie en la que está hecho */
+  host_species: string | null;
   clone: string | null;
   host_target: string | null;
   isotype: string | null;
@@ -79,9 +103,17 @@ export interface DetectorFluorochrome {
 export const abNorm = (s: string | null | undefined): string =>
   (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Etiqueta por anticuerpo: «Marcador Fluorocromo Clon». */
-export const abLabel = (p: Pick<AbProduct, "marker" | "clone" | "fluorochromes">): string =>
-  [p.marker, p.fluorochromes?.name, p.clone].filter(Boolean).join(" ");
+/** Fluorocromo o, si no lo tiene, conjugado. */
+export const abConjugate = (p: Pick<AbProduct, "fluorochromes"> & { conjugate?: string | null }): string | null =>
+  p.fluorochromes?.name ?? p.conjugate ?? null;
+
+/** Etiqueta por anticuerpo: «Marcador Conjugado Clon». */
+export const abLabel = (p: Pick<AbProduct, "marker" | "clone" | "fluorochromes"> & { conjugate?: string | null }): string =>
+  [p.marker, abConjugate(p), p.clone].filter(Boolean).join(" ");
+
+/** El producto se ve en esa sede: es suyo o es de todo el laboratorio. Sin sede elegida, todos. */
+export const inSede = (p: Pick<AbProduct, "sede_id">, sedeId: string | null): boolean =>
+  !sedeId || p.sede_id === null || p.sede_id === sedeId;
 
 export const EXPIRY_WARNING_DAYS = 30;
 
@@ -185,6 +217,9 @@ export const productMatches = (p: AbProduct, query: string, ctx: SearchContext):
     markerNorm,
     ...markerAliases,
     abNorm(p.fluorochromes?.name),
+    abNorm(p.conjugate),
+    abNorm(p.host_species),
+    ...(p.reactivity ?? []).map(abNorm),
     abNorm(p.clone),
     abNorm(p.vendor_name),
     abNorm(p.catalog_number),

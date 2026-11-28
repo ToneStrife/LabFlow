@@ -1,5 +1,6 @@
 import React from "react";
-import { AlertTriangle, Loader2, PackagePlus, Pencil, PlusCircle, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { AlertTriangle, FileUp, Loader2, PackagePlus, Pencil, PlusCircle, Search, ShoppingCart, Trash2 } from "lucide-react";
+import ImportAntibodiesDialog from "@/components/antibodies/ImportAntibodiesDialog";
 import ErrorState from "@/components/ErrorState";
 import ReorderDialog from "@/components/ReorderDialog";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import ListPagination from "@/components/ListPagination";
 import { useSedeActiva } from "@/components/SedeContextProvider";
+import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 import { formatEuros } from "@/lib/format";
+import { supabase } from "@/integrations/supabase/client";
 import { useCan } from "@/hooks/use-permissions";
 import { useClientPagination } from "@/hooks/use-client-pagination";
 import {
@@ -30,8 +33,12 @@ import {
   useSaveAbVial,
 } from "@/hooks/use-antibodies";
 import type { InventoryItem } from "@/hooks/use-inventory";
+import { KNOWN_SPECIES, parseSpeciesList } from "@/lib/antibody-import";
 import {
+  AB_APPLICATIONS,
+  abConjugate,
   abLabel,
+  inSede,
   daysToExpiry,
   formatDilution,
   parseDilution,
@@ -40,6 +47,7 @@ import {
   summarizeStock,
   VIAL_STATUS_LABEL,
   vialFlag,
+  type AbApplication,
   type AbProduct,
   type AbVial,
   type StockFlag,
@@ -70,6 +78,10 @@ interface ProductDraft {
   marker: string;
   fluorochrome: string;
   clone: string;
+  applications: AbApplication[];
+  reactivity: string;
+  host_species: string;
+  sede_id: string | null;
   host_target: string;
   isotype: string;
   vendor_name: string;
@@ -82,7 +94,7 @@ interface ProductDraft {
 }
 
 const emptyDraft: ProductDraft = {
-  marker: "", fluorochrome: "", clone: "", host_target: "", isotype: "", vendor_name: "",
+  marker: "", fluorochrome: "", clone: "", applications: ["flow"], reactivity: "", host_species: "", sede_id: null, host_target: "", isotype: "", vendor_name: "",
   catalog_number: "", format: "", working_dilution: "", titrated_on: "", titrated_by: "", notes: "",
 };
 
@@ -90,8 +102,12 @@ const draftOf = (p?: AbProduct): ProductDraft =>
   p
     ? {
         marker: p.marker,
-        fluorochrome: p.fluorochromes?.name ?? "",
+        fluorochrome: abConjugate(p) ?? "",
         clone: p.clone ?? "",
+        applications: p.applications ?? ["flow"],
+        reactivity: (p.reactivity ?? []).join(", "),
+        host_species: p.host_species ?? "",
+        sede_id: p.sede_id,
         host_target: p.host_target ?? "",
         isotype: p.isotype ?? "",
         vendor_name: p.vendor_name ?? "",
@@ -111,11 +127,14 @@ const Field = ({ label, children, className }: { label: string; children: React.
   </div>
 );
 
-const ProductDialog: React.FC<{ open: boolean; onOpenChange: (o: boolean) => void; product?: AbProduct }> = ({
-  open,
-  onOpenChange,
-  product,
-}) => {
+const ProductDialog: React.FC<{
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  product?: AbProduct;
+  /** Para un anticuerpo nuevo: técnica de la pestaña abierta y sede activa */
+  defaults: { application: AbApplication; sedeId: string | null };
+}> = ({ open, onOpenChange, product, defaults }) => {
+  const { sedes } = useLabsCatalog();
   const save = useSaveAbProduct();
   const { data: fluors } = useFluorochromes();
   const [d, setD] = React.useState<ProductDraft>(emptyDraft);
@@ -124,29 +143,43 @@ const ProductDialog: React.FC<{ open: boolean; onOpenChange: (o: boolean) => voi
 
   React.useEffect(() => {
     if (open) {
-      setD(draftOf(product));
+      setD(product ? draftOf(product) : { ...emptyDraft, applications: [defaults.application], sede_id: defaults.sedeId });
       setErr(null);
     }
-  }, [open, product]);
+  }, [open, product, defaults.application, defaults.sedeId]);
 
-  const set = (k: keyof ProductDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: Exclude<keyof ProductDraft, "applications" | "sede_id">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setD((x) => ({ ...x, [k]: e.target.value }));
 
   const submit = async () => {
     if (!d.marker.trim()) return setErr("El marcador es obligatorio.");
     const dil = parseDilution(d.working_dilution);
     if (dil === undefined) return setErr("Dilución no válida. Usa 1:50 o 50.");
+    if (d.applications.length === 0) return setErr("Marca al menos una técnica.");
     setErr(null);
     setBusy(true);
     try {
-      const fluorochrome_id = d.fluorochrome.trim() ? await resolveOrCreateFluorochrome(d.fluorochrome) : null;
+      // El conjugado es un fluorocromo si ya está en el catálogo. En citometría, si no está, se crea;
+      // para las demás técnicas (HRP, biotina…) se guarda como texto.
+      const conj = d.fluorochrome.trim();
+      let fluorochrome_id: string | null = null;
+      if (conj) {
+        const { data: known, error } = await supabase.rpc("ab_fluorochrome_id", { p: conj });
+        if (error) throw new Error(error.message);
+        fluorochrome_id = (known as string | null) ?? (d.applications.includes("flow") ? await resolveOrCreateFluorochrome(conj) : null);
+      }
       const nn = (s: string) => s.trim() || null;
       await save.mutateAsync({
         id: product?.id,
         data: {
           lab_id: product?.lab_id ?? null,
+          sede_id: d.sede_id,
           marker: d.marker.trim(),
           fluorochrome_id,
+          conjugate: fluorochrome_id ? null : conj || null,
+          applications: d.applications,
+          reactivity: parseSpeciesList(d.reactivity),
+          host_species: nn(d.host_species),
           clone: nn(d.clone),
           host_target: nn(d.host_target),
           isotype: nn(d.isotype),
@@ -174,14 +207,48 @@ const ProductDialog: React.FC<{ open: boolean; onOpenChange: (o: boolean) => voi
           <DialogTitle>{product ? "Editar anticuerpo" : "Nuevo anticuerpo"}</DialogTitle>
           <DialogDescription>Referencia comercial. El stock físico se registra con los viales.</DialogDescription>
         </DialogHeader>
+        <Field label="Técnicas *">
+          <div className="flex flex-wrap gap-1.5">
+            {AB_APPLICATIONS.map((a) => {
+              const on = d.applications.includes(a.id);
+              return (
+                <Button
+                  key={a.id}
+                  type="button"
+                  size="sm"
+                  variant={on ? "default" : "outline"}
+                  aria-pressed={on}
+                  className="h-7 px-2 text-xs"
+                  title={a.label}
+                  onClick={() => setD((x) => ({ ...x, applications: on ? x.applications.filter((y) => y !== a.id) : [...x.applications, a.id] }))}
+                >
+                  {a.short}
+                </Button>
+              );
+            })}
+          </div>
+        </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Marcador *"><Input value={d.marker} onChange={set("marker")} placeholder="CD19, CXCR3…" /></Field>
-          <Field label="Fluorocromo">
-            <Input value={d.fluorochrome} onChange={set("fluorochrome")} list="ab-fluor-list" placeholder="BV421, APC-Fire 810…" />
+          <Field label="Fluorocromo o conjugado">
+            <Input value={d.fluorochrome} onChange={set("fluorochrome")} list="ab-fluor-list" placeholder="BV421, HRP, biotina, sin conjugar…" />
             <datalist id="ab-fluor-list">{fluors?.map((f) => <option key={f.id} value={f.name} />)}</datalist>
           </Field>
           <Field label="Clon"><Input value={d.clone} onChange={set("clone")} /></Field>
-          <Field label="Especie / diana"><Input value={d.host_target} onChange={set("host_target")} placeholder="Mouse anti-Human" /></Field>
+          <Field label="Especie con la que reacciona">
+            <Input value={d.reactivity} onChange={set("reactivity")} list="ab-species-list" placeholder="Humano, Ratón…" />
+            <datalist id="ab-species-list">{KNOWN_SPECIES.map((s) => <option key={s} value={s} />)}</datalist>
+          </Field>
+          <Field label="Hecho en (huésped)"><Input value={d.host_species} onChange={set("host_species")} list="ab-species-list" placeholder="Ratón, Conejo…" /></Field>
+          <Field label="Sede">
+            <Select value={d.sede_id ?? "__lab__"} onValueChange={(v) => setD((x) => ({ ...x, sede_id: v === "__lab__" ? null : v }))}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__lab__">Todo el laboratorio</SelectItem>
+                {sedes.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field label="Isotipo"><Input value={d.isotype} onChange={set("isotype")} /></Field>
           <Field label="Casa comercial"><Input value={d.vendor_name} onChange={set("vendor_name")} /></Field>
           <Field label="Referencia"><Input value={d.catalog_number} onChange={set("catalog_number")} /></Field>
@@ -317,6 +384,7 @@ const VialsDialog: React.FC<{
 
 // ------------------------------------------------------------------- página
 type FlagFilter = "all" | "avisos" | StockFlag;
+type AppTab = "all" | AbApplication;
 
 const Antibodies = () => {
   const { can } = useCan();
@@ -331,6 +399,10 @@ const Antibodies = () => {
 
   const [q, setQ] = React.useState("");
   const [flagFilter, setFlagFilter] = React.useState<FlagFilter>("all");
+  const [tab, setTab] = React.useState<AppTab>("all");
+  const [species, setSpecies] = React.useState<string>("all");
+  const [importOpen, setImportOpen] = React.useState(false);
+  const { sedes } = useLabsCatalog();
   const [selected, setSelected] = React.useState<string[]>([]);
   const [editing, setEditing] = React.useState<AbProduct | undefined>();
   const [productOpen, setProductOpen] = React.useState(false);
@@ -352,26 +424,40 @@ const Antibodies = () => {
     return m;
   }, [vialsInScope]);
 
+  // Anticuerpos de la sede elegida (y los que son de todo el laboratorio)
+  const inScope = React.useMemo(() => (products.data ?? []).filter((p) => inSede(p, sedeActiva)), [products.data, sedeActiva]);
+  const countByApp = React.useMemo(() => {
+    const m = new Map<AbApplication, number>();
+    for (const p of inScope) for (const a of p.applications ?? []) m.set(a, (m.get(a) ?? 0) + 1);
+    return m;
+  }, [inScope]);
+  const speciesOptions = React.useMemo(
+    () => [...new Set(inScope.flatMap((p) => p.reactivity ?? []))].sort((a, b) => a.localeCompare(b, "es")),
+    [inScope],
+  );
+
   const rows = React.useMemo(() => {
     const ctx = { aliases: aliases.data ?? [], detectorByFluor };
-    return (products.data ?? [])
+    return inScope
       .map((p) => ({ p, stock: summarizeStock(vialsByProduct.get(p.id) ?? []) }))
       .filter(({ p, stock }) => {
+        if (tab !== "all" && !(p.applications ?? []).includes(tab)) return false;
+        if (species !== "all" && !(p.reactivity ?? []).includes(species)) return false;
         if (!productMatches(p, q, ctx)) return false;
         if (flagFilter === "all") return true;
         if (flagFilter === "avisos") return stock.flags.some((f) => f !== "ok" && f !== "sin_vial");
         return stock.flags.includes(flagFilter);
       });
-  }, [products.data, aliases.data, detectorByFluor, vialsByProduct, q, flagFilter]);
+  }, [inScope, aliases.data, detectorByFluor, vialsByProduct, q, flagFilter, tab, species]);
 
-  const pagination = useClientPagination(rows, { initialPageSize: 25, resetKey: `${q}|${flagFilter}|${sedeActiva ?? "all"}` });
+  const pagination = useClientPagination(rows, { initialPageSize: 25, resetKey: `${q}|${flagFilter}|${tab}|${species}|${sedeActiva ?? "all"}` });
 
   const avisosCount = React.useMemo(
     () =>
-      (products.data ?? []).filter((p) =>
+      inScope.filter((p) =>
         summarizeStock(vialsByProduct.get(p.id) ?? []).flags.some((f) => f !== "ok" && f !== "sin_vial"),
       ).length,
-    [products.data, vialsByProduct],
+    [inScope, vialsByProduct],
   );
 
   const reorderItems: InventoryItem[] = (products.data ?? [])
@@ -401,29 +487,65 @@ const Antibodies = () => {
   if (error) return <ErrorState que="los anticuerpos" error={error} />;
 
   const vialsProduct = (products.data ?? []).find((p) => p.id === vialsFor) ?? null;
+  // El detector solo tiene sentido en citometría
+  const showDetector = tab === "all" || tab === "flow";
 
   return (
     <div className={pageContainerClass}>
       <div className={cn(pageHeaderClass, "items-center")}>
         <div>
-          <h1 className={pageTitleClass}>Anticuerpos de citometría</h1>
+          <h1 className={pageTitleClass}>Anticuerpos</h1>
           <p className={pageDescriptionClass}>
-            Productos y viales (lote, caducidad, estado). Separado del inventario general y de CryoVault.
+            Por técnica y por sede, con sus viales (lote, caducidad, estado). Separado del inventario general y de CryoVault.
           </p>
         </div>
         {canManage && (
-          <Button onClick={() => { setEditing(undefined); setProductOpen(true); }}>
-            <PlusCircle className="mr-2 h-4 w-4" /> Nuevo anticuerpo
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileUp className="mr-2 h-4 w-4" /> Importar Excel
+            </Button>
+            <Button onClick={() => { setEditing(undefined); setProductOpen(true); }}>
+              <PlusCircle className="mr-2 h-4 w-4" /> Nuevo anticuerpo
+            </Button>
+          </div>
         )}
+      </div>
+
+      <div role="tablist" aria-label="Técnica" className="flex gap-1 overflow-x-auto border-b">
+        {([{ id: "all" as AppTab, short: "Todos", label: "Todas las técnicas" }, ...AB_APPLICATIONS] as { id: AppTab; short: string; label: string }[]).map((a) => {
+          const n = a.id === "all" ? inScope.length : countByApp.get(a.id) ?? 0;
+          return (
+            <button
+              key={a.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === a.id}
+              title={a.label}
+              onClick={() => setTab(a.id)}
+              className={cn(
+                "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+                tab === a.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {a.short} <span className="text-xs opacity-70">{n}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative w-full sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-9 pl-9" value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder="Marcador, fluorocromo, clon, casa, referencia o detector (B14)…" />
+            placeholder="Marcador, conjugado, clon, especie, casa, referencia o detector (B14)…" />
         </div>
+        <Select value={species} onValueChange={setSpecies}>
+          <SelectTrigger className="h-9 w-full sm:w-44" aria-label="Especie"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas las especies</SelectItem>
+            {speciesOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Select value={flagFilter} onValueChange={(v) => setFlagFilter(v as FlagFilter)}>
           <SelectTrigger className="h-9 w-full sm:w-52"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -453,9 +575,10 @@ const Antibodies = () => {
             <TableRow>
               <TableHead className="w-8" />
               <TableHead>Marcador</TableHead>
-              <TableHead>Fluorocromo</TableHead>
-              <TableHead>Detector</TableHead>
+              <TableHead>Conjugado</TableHead>
+              {showDetector && <TableHead>Detector</TableHead>}
               <TableHead>Clon</TableHead>
+              <TableHead>Especie</TableHead>
               <TableHead>Casa / ref.</TableHead>
               <TableHead>Dilución</TableHead>
               <TableHead>Último precio</TableHead>
@@ -466,8 +589,8 @@ const Antibodies = () => {
           </TableHeader>
           <TableBody>
             {pagination.pageItems.length === 0 && (
-              <TableRow><TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
-                {products.data?.length ? "Ningún anticuerpo coincide." : "Aún no hay anticuerpos. Añade el primero o importa la semilla."}
+              <TableRow><TableCell colSpan={12} className="py-8 text-center text-muted-foreground">
+                {inScope.length ? "Ningún anticuerpo coincide." : "Aún no hay anticuerpos en esta sede. Añade el primero o importa un Excel."}
               </TableCell></TableRow>
             )}
             {pagination.pageItems.map(({ p, stock }) => (
@@ -477,10 +600,25 @@ const Antibodies = () => {
                     onCheckedChange={(c) => setSelected((s) => (c ? [...s, p.id] : s.filter((x) => x !== p.id)))}
                     aria-label={`Seleccionar ${abLabel(p)}`} />
                 </TableCell>
-                <TableCell className="font-medium">{p.marker}</TableCell>
-                <TableCell>{p.fluorochromes?.name ?? "—"}</TableCell>
-                <TableCell>{(p.fluorochrome_id && detectorByFluor.get(p.fluorochrome_id)) || "—"}</TableCell>
+                <TableCell className="font-medium">
+                  {p.marker}
+                  {tab === "all" && (
+                    <div className="mt-0.5 flex flex-wrap gap-1">
+                      {(p.applications ?? []).map((a) => (
+                        <Badge key={a} variant="secondary" className="px-1 py-0 text-[10px] font-normal">
+                          {AB_APPLICATIONS.find((x) => x.id === a)?.short ?? a}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell>{abConjugate(p) ?? "—"}</TableCell>
+                {showDetector && <TableCell>{(p.fluorochrome_id && detectorByFluor.get(p.fluorochrome_id)) || "—"}</TableCell>}
                 <TableCell>{p.clone ?? "—"}</TableCell>
+                <TableCell className="text-xs">
+                  {(p.reactivity ?? []).join(", ") || "—"}
+                  {p.host_species && <div className="text-muted-foreground">hecho en {p.host_species.toLowerCase()}</div>}
+                </TableCell>
                 <TableCell className="text-xs">
                   {p.vendor_name ?? "—"}<div className="text-muted-foreground">{p.catalog_number}</div>
                 </TableCell>
@@ -530,7 +668,20 @@ const Antibodies = () => {
         />
       </div>
 
-      <ProductDialog open={productOpen} onOpenChange={setProductOpen} product={editing} />
+      <ProductDialog
+        open={productOpen}
+        onOpenChange={setProductOpen}
+        product={editing}
+        defaults={{ application: tab === "all" ? "flow" : tab, sedeId: sedeActiva }}
+      />
+      <ImportAntibodiesDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        existing={inScope}
+        sedeId={sedeActiva}
+        sedeName={sedes.find((s) => s.id === sedeActiva)?.name ?? null}
+        defaultApplication={tab === "all" ? "flow" : tab}
+      />
       <VialsDialog product={vialsProduct} vials={vials.data ?? []} onOpenChange={(o) => !o && setVialsFor(null)} canManage={canManage} />
       <ReorderDialog isOpen={reorderOpen} onOpenChange={setReorderOpen} items={reorderItems} />
     </div>
