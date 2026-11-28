@@ -3,6 +3,7 @@ import { useIsMobile } from '@/modules/cryovault/hooks/useIsMobile';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
+import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
 import { useAuth } from '@/modules/cryovault/auth';
 import { AppLayout } from '@/modules/cryovault/components/CvLayout';
 import { Button } from '@/components/ui/button';
@@ -831,7 +832,7 @@ export function BoxesPage() {
               <div className="flex items-center gap-3">
                 {imagePreview && (
                   <div className="relative flex-shrink-0">
-                    <img src={imagePreview} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <img src={urlImagenSegura(imagePreview)} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button
                       type="button"
                       onClick={() => { setImageFile(null); setImagePreview(null); }}

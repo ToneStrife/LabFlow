@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
+import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
 import { useAuth } from '@/modules/cryovault/auth';
 import { AppLayout } from '@/modules/cryovault/components/CvLayout';
 import { Button } from '@/components/ui/button';
@@ -1258,7 +1259,7 @@ export function FreezerDetailPage() {
               <div className="flex items-center gap-3">
                 {imagePreview && (
                   <div className="relative flex-shrink-0">
-                    <img src={imagePreview} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <img src={urlImagenSegura(imagePreview)} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button type="button" onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5"><X className="w-3 h-3 text-white" /></button>
                   </div>
                 )}
@@ -1332,7 +1333,7 @@ export function FreezerDetailPage() {
               <div className="flex items-center gap-3">
                 {rackImagePreview && (
                   <div className="relative flex-shrink-0">
-                    <img src={rackImagePreview} alt="preview rack" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <img src={urlImagenSegura(rackImagePreview)} alt="preview rack" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button type="button" onClick={() => { setRackImageFile(null); setRackImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5"><X className="w-3 h-3 text-white" /></button>
                   </div>
                 )}

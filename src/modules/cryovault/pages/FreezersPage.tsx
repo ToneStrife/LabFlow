@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
+import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
 import { syncFreezerZones } from '@/modules/cryovault/lib/freezerZones';
 import { syncRackZones } from '@/modules/cryovault/lib/rackZones';
 import { useAuth } from '@/modules/cryovault/auth';
@@ -343,7 +344,7 @@ export function FreezersPage() {
                 <div className="flex items-center gap-3">
                   {imagePreview && (
                     <div className="relative flex-shrink-0">
-                      <img src={imagePreview} alt="preview" className="w-16 h-16 rounded-lg object-cover border border-gray-200" />
+                      <img src={urlImagenSegura(imagePreview)} alt="preview" className="w-16 h-16 rounded-lg object-cover border border-gray-200" />
                       <button type="button" onClick={() => { setImageFile(null); setImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5">
                         <X className="w-3 h-3 text-white" />
                       </button>

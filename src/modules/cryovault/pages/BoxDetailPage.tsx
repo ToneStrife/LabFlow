@@ -5,6 +5,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { readSheetRows, buildXlsxBlob } from '@/modules/cryovault/lib/xlsx-io';
 import { cvdb, CV_BUCKET } from '@/modules/cryovault/db';
+import { urlImagenSegura } from '@/modules/cryovault/lib/urlSegura';
 import type { TablesUpdate } from '@/modules/cryovault/lib/db-types';
 import { useAuth } from '@/modules/cryovault/auth';
 import { AppLayout } from '@/modules/cryovault/components/CvLayout';
@@ -2040,7 +2041,7 @@ export function BoxDetailPage() {
               <div className="flex items-center gap-3">
                 {editBoxImagePreview && (
                   <div className="relative flex-shrink-0">
-                    <img src={editBoxImagePreview} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
+                    <img src={urlImagenSegura(editBoxImagePreview)} alt="preview" className="w-14 h-14 rounded-lg object-cover border border-gray-200" />
                     <button type="button" onClick={() => { setEditBoxImageFile(null); setEditBoxImagePreview(null); }} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5"><X className="w-3 h-3 text-white" /></button>
                   </div>
                 )}
