@@ -69,6 +69,24 @@ Se crean en GitHub: **repositorio LabFlow → Settings → Secrets and variables
 
 Nota: GitHub desactiva los workflows programados si el repositorio lleva 60 días sin actividad. Mira de vez en cuando la pestaña Actions o las *Releases* (debería haber una con la fecha de ayer).
 
+## Segunda copia en tu Synology (una vez al mes)
+
+Si usas el destino A (repositorio privado), el Synology puede bajarse él mismo las copias, sin abrir puertos ni exponer nada. Ya trae el script `scripts/backup/bajar-copias.py` (solo lee de GitHub; copia las más recientes cifradas y borra las locales antiguas).
+
+1. **Token de solo lectura**: GitHub → Settings → Developer settings → Fine-grained tokens → repositorio de copias, *Contents: Read-only*. No uses el token de escritura de las copias.
+2. En DSM, **Package Center → instala Python 3** (si no lo tienes).
+3. Copia `bajar-copias.py` a una carpeta del NAS (p. ej. `/volume1/copias-labflow/`).
+4. **Panel de control → Programador de tareas → Crear → Tarea programada → Script definido por el usuario**, usuario `root` o el tuyo, calendario *mensual* (p. ej. día 2 a las 05:00; el día 1 se genera la mensual). En «Script del usuario»:
+   ```sh
+   export BACKUP_REPO='tu-usuario/labflow-copias'
+   export BACKUP_REPO_TOKEN='pega-aqui-el-token-de-solo-lectura'
+   python3 /volume1/copias-labflow/bajar-copias.py /volume1/copias-labflow/descargas 3
+   ```
+   (Ese token queda guardado en la configuración del NAS, no en este repositorio.) Activa en la tarea el envío de correo si falla.
+5. Pulsa **Ejecutar** una vez y comprueba que aparecen los `.enc` en `descargas/`.
+
+Esta descarga es un complemento: déjala mensual si quieres, pero **no desactives la copia diaria de GitHub**, que es la que limita la pérdida a un día.
+
 ## Cómo se comprueba que una copia es válida
 
 El job `verificar-db.sh` hace esto con cada copia **antes de subirla**:
@@ -130,6 +148,6 @@ Hecho el 2026-11-29 en un Postgres 16 (WSL, Ubuntu 24.04), sin tocar Supabase. N
 ## Ficheros
 
 - `.github/workflows/copia-de-seguridad.yml`: programación, verificación y alertas.
-- `scripts/backup/copiar-db.sh`, `verificar-db.sh`, `subir.sh` (elige destino), `subir-github.sh`, `subir-y-rotar.sh` (S3), `copiar-storage.sh`, `descargar-storage.mjs`: copia.
+- `scripts/backup/copiar-db.sh`, `verificar-db.sh`, `subir.sh` (elige destino), `subir-github.sh`, `subir-y-rotar.sh` (S3), `bajar-copias.py` (Synology), `copiar-storage.sh`, `descargar-storage.mjs`: copia.
 - `scripts/backup/restaurar-db.sh`, `restaurar-storage.mjs`: restauración.
 - `scripts/backup/tablas-clave.txt`: tablas y mínimos que se comprueban.
