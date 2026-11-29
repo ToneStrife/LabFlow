@@ -143,7 +143,7 @@ export function BoxesPage() {
   const { data: freezers = [] } = useQuery({
     queryKey: ['freezers'],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('freezers').select('*').order('created_at', { ascending: false });
+      const { data, error } = await cvdb.from('freezers').select('*').is('deleted_at', null).order('created_at', { ascending: false });
       if (error) throw error;
       return data as Freezer[];
     },
@@ -153,7 +153,7 @@ export function BoxesPage() {
   const { data: racks = [] } = useQuery({
     queryKey: ['all-racks'],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('racks').select('*');
+      const { data, error } = await cvdb.from('racks').select('*').is('deleted_at', null);
       if (error) throw error;
       return data as Rack[];
     },
@@ -283,7 +283,7 @@ export function BoxesPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => softDeleteBoxWithSamples(id, user!.id),
+    mutationFn: (id: string) => softDeleteBoxWithSamples(id),
     onSuccess: () => {
       setDeleteTarget(null);
       setListActionError('');

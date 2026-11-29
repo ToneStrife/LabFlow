@@ -16,6 +16,7 @@ import {
   Plus, Snowflake, MapPin, Thermometer, Package2, ArrowRight, Pencil, Trash2,
   ChevronRight, ChevronLeft, Upload, X, Layers,
 } from 'lucide-react';
+import { softDelete } from '@/modules/cryovault/lib/trash';
 import type { Freezer } from '@/modules/cryovault/types';
 import type { TablesInsert } from '@/modules/cryovault/lib/db-types';
 
@@ -73,7 +74,7 @@ export function FreezersPage() {
   const { data: freezers = [], isLoading } = useQuery({
     queryKey: ['freezers'],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('freezers').select('*').order('created_at', { ascending: false });
+      const { data, error } = await cvdb.from('freezers').select('*').is('deleted_at', null).order('created_at', { ascending: false });
       if (error) throw error;
       return data as Freezer[];
     },
@@ -164,8 +165,8 @@ export function FreezersPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      // Borrar un congelador elimina sus cajas en cascada (ON DELETE CASCADE) y deja
-      // las muestras sin posición, sin pasar por la papelera. Se exige vaciarlo antes.
+      // Va a la papelera (se puede restaurar). Se exige vaciarlo antes: la base de
+      // datos también lo bloquea si tiene cajas.
       const { count, error: countError } = await cvdb.from('boxes')
         .select('id', { count: 'exact', head: true })
         .eq('freezer_id', id)
@@ -174,8 +175,7 @@ export function FreezersPage() {
       if ((count ?? 0) > 0) {
         throw new Error(`El congelador tiene ${count} caja(s). Mueve o elimina las cajas antes de borrarlo.`);
       }
-      const { error } = await cvdb.from('freezers').delete().eq('id', id);
-      if (error) throw error;
+      await softDelete('freezers', [id]);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['freezers'] }),
     onError: (e: Error) => alert(e.message),

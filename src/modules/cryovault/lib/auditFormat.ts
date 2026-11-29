@@ -21,6 +21,8 @@ const ENTITY_LABEL: Record<string, string> = {
   box: 'Caja',
   freezer: 'Congelador',
   rack: 'Rack',
+  freezer_zone: 'Zona de congelador',
+  rack_zone: 'Zona de rack',
   profile: 'Usuario',
   settings: 'Ajustes',
 };

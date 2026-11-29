@@ -367,7 +367,7 @@ export function BoxDetailPage() {
   });
 
   const deleteBoxMutation = useMutation({
-    mutationFn: () => softDeleteBoxWithSamples(boxId!, user!.id),
+    mutationFn: () => softDeleteBoxWithSamples(boxId!),
     onSuccess: () => {
       setShowDeleteBoxDialog(false);
       queryClient.invalidateQueries({ queryKey: ['all-boxes'] });
@@ -406,7 +406,7 @@ export function BoxDetailPage() {
   const { data: freezerRacks = [] } = useQuery({
     queryKey: ['racks', freezerId],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('racks').select('*').eq('freezer_id', freezerId!).order('shelf_number', { ascending: true });
+      const { data, error } = await cvdb.from('racks').select('*').eq('freezer_id', freezerId!).is('deleted_at', null).order('shelf_number', { ascending: true });
       if (error) throw error;
       return data as Rack[];
     },

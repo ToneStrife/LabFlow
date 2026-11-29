@@ -10,7 +10,7 @@ import { Download, ArchiveRestore, RotateCcw } from 'lucide-react';
 import type { Sample, Freezer, Box, AuditLog } from '@/modules/cryovault/types';
 import { formatAuditLog, makeUserMap } from '@/modules/cryovault/lib/auditFormat';
 import { canManageBoxes } from '@/modules/cryovault/lib/labPermissions';
-import { restoreBoxWithSamples, unarchiveBox, parseDeletedSampleIds } from '@/modules/cryovault/lib/boxLifecycle';
+import { restoreBoxWithSamples, unarchiveBox } from '@/modules/cryovault/lib/boxLifecycle';
 import { PAGE_HEADER, PAGE_BODY } from '@/modules/cryovault/lib/layout';
 
 const TABS = ['Inventario', 'Por tipo', 'Por estado', 'Auditoría', 'Papelera'];
@@ -63,7 +63,7 @@ export function ReportsPage() {
   const { data: freezers = [] } = useQuery({
     queryKey: ['freezers-report'],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('freezers').select('*').order('name');
+      const { data, error } = await cvdb.from('freezers').select('*').is('deleted_at', null).order('name');
       if (error) throw error;
       return (data || []) as Freezer[];
     },
@@ -152,21 +152,9 @@ export function ReportsPage() {
   const activeSamples = samples.filter((s) => s.status === 'active');
 
   const restoreBoxMutation = useMutation({
-    mutationFn: async (boxId: string) => {
-      const { data: logs, error } = await cvdb
-        .from('audit_logs')
-        .select('new_values')
-        .eq('entity_type', 'box')
-        .eq('entity_id', boxId)
-        .eq('action', 'delete')
-        .order('created_at', { ascending: false })
-        .limit(1);
-      if (error) throw error;
-      const sampleIds = parseDeletedSampleIds(logs?.[0]?.new_values);
-      await restoreBoxWithSamples(boxId, sampleIds);
-    },
-    onSuccess: () => {
-      setTrashError('');
+    mutationFn: (boxId: string) => restoreBoxWithSamples(boxId),
+    onSuccess: (avisos) => {
+      setTrashError(avisos.join(' '));
       queryClient.invalidateQueries({ queryKey: ['boxes-trash'] });
       queryClient.invalidateQueries({ queryKey: ['all-boxes'] });
       queryClient.invalidateQueries({ queryKey: ['boxes'] });

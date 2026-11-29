@@ -385,7 +385,7 @@ export function FreezerDetailPage() {
   const { data: racks = [] } = useQuery({
     queryKey: ['racks', id],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('racks').select('*').eq('freezer_id', id!).order('shelf_number', { ascending: true });
+      const { data, error } = await cvdb.from('racks').select('*').eq('freezer_id', id!).is('deleted_at', null).order('shelf_number', { ascending: true });
       if (error) throw error;
       return data as Rack[];
     },
@@ -395,12 +395,13 @@ export function FreezerDetailPage() {
   const { data: rackZones = [] } = useQuery({
     queryKey: ['rack-zones', id],
     queryFn: async () => {
-      const { data: rackRows, error: rackErr } = await cvdb.from('racks').select('id').eq('freezer_id', id!);
+      const { data: rackRows, error: rackErr } = await cvdb.from('racks').select('id').eq('freezer_id', id!).is('deleted_at', null);
       if (rackErr) throw rackErr;
       if (!rackRows?.length) return [] as RackZone[];
       const { data, error } = await cvdb.from('rack_zones')
         .select('*')
         .in('rack_id', rackRows.map((r) => r.id))
+        .is('deleted_at', null)
         .order('sort_order', { ascending: true });
       if (error) throw error;
       return data as RackZone[];

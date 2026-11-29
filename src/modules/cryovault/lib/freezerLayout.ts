@@ -1,10 +1,12 @@
 import { cvdb } from '@/modules/cryovault/db';
+import { softDelete } from '@/modules/cryovault/lib/trash';
 
 /** Move boxes to "sin zona asignada" (keeps freezer_id). */
 export async function unassignBoxesInFreezerZone(freezerId: string, zoneNumber: number) {
   const { data: racks, error: racksErr } = await cvdb.from('racks')
     .select('id')
     .eq('freezer_id', freezerId)
+    .is('deleted_at', null)
     .eq('shelf_number', zoneNumber);
   if (racksErr) throw racksErr;
 
@@ -43,8 +45,7 @@ export async function unassignBoxesOnRack(rackId: string) {
 
 export async function deleteRack(rackId: string) {
   await unassignBoxesOnRack(rackId);
-  const { error } = await cvdb.from('racks').delete().eq('id', rackId);
-  if (error) throw error;
+  await softDelete('racks', [rackId]);
 }
 
 export async function deleteFreezerZone(
@@ -60,6 +61,7 @@ export async function deleteFreezerZone(
   const { data: racks, error: racksSelectErr } = await cvdb.from('racks')
     .select('id')
     .eq('freezer_id', freezerId)
+    .is('deleted_at', null)
     .eq('shelf_number', zoneNumber);
   if (racksSelectErr) throw racksSelectErr;
 
@@ -67,14 +69,10 @@ export async function deleteFreezerZone(
 
   if (racks?.length) {
     const rackIds = racks.map((r: { id: string }) => r.id);
-    const { error: delRacksErr } = await cvdb.from('racks').delete().in('id', rackIds);
-    if (delRacksErr) throw delRacksErr;
+    await softDelete('racks', rackIds);
   }
 
-  const { error: delZoneErr } = await cvdb.from('freezer_zones')
-    .delete()
-    .eq('id', zoneId);
-  if (delZoneErr) throw delZoneErr;
+  await softDelete('freezer_zones', [zoneId]);
 
   const newCount = totalZoneCount - 1;
   const { error: freezerErr } = await cvdb.from('freezers')

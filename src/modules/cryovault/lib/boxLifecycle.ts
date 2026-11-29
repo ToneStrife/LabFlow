@@ -1,4 +1,5 @@
 import { cvdb } from '@/modules/cryovault/db';
+import { softDelete, restoreFromTrash } from '@/modules/cryovault/lib/trash';
 
 export interface BoxSampleCounts {
   total: number;
@@ -54,81 +55,21 @@ export async function unarchiveBox(boxId: string) {
   if (error) throw error;
 }
 
-export async function softDeleteBoxWithSamples(boxId: string, userId: string) {
-  const { data: samples, error: selectErr } = await cvdb.from('samples')
-    .select('id')
+/**
+ * Da de baja la caja. La base de datos arrastra sus muestras con la misma marca
+ * de tiempo, registra quién lo hizo y deja todo en la papelera.
+ */
+export async function softDeleteBoxWithSamples(boxId: string) {
+  const { count, error } = await cvdb.from('samples')
+    .select('id', { count: 'exact', head: true })
     .eq('box_id', boxId)
     .is('deleted_at', null);
-  if (selectErr) throw selectErr;
-
-  const sampleIds = ((samples || []) as { id: string }[]).map((s) => s.id);
-  const now = new Date().toISOString();
-
-  if (sampleIds.length > 0) {
-    const { error: samplesErr } = await cvdb.from('samples')
-      .update({ deleted_at: now, deleted_by: userId })
-      .in('id', sampleIds);
-    if (samplesErr) throw samplesErr;
-  }
-
-  const { error: boxErr } = await cvdb.from('boxes')
-    .update({
-      deleted_at: now,
-      deleted_by: userId,
-      archived: false,
-      updated_at: now,
-    })
-    .eq('id', boxId);
-  if (boxErr) throw boxErr;
-
-  const { error: auditErr } = await cvdb.from('audit_logs').insert([{
-    user_id: userId,
-    entity_type: 'box',
-    entity_id: boxId,
-    action: 'delete',
-    old_values: null,
-    new_values: {
-      deleted_sample_ids: sampleIds,
-      sample_count: sampleIds.length,
-      deleted_at: now,
-    },
-  }]);
-  if (auditErr) throw auditErr;
-
-  return { sampleIds, sampleCount: sampleIds.length };
+  if (error) throw error;
+  await softDelete('boxes', [boxId]);
+  return { sampleCount: count ?? 0 };
 }
 
-export async function restoreBoxWithSamples(boxId: string, sampleIds: string[]) {
-  if (sampleIds.length > 0) {
-    const { error: samplesErr } = await cvdb.from('samples')
-      .update({ deleted_at: null, deleted_by: null })
-      .in('id', sampleIds);
-    if (samplesErr) throw samplesErr;
-  }
-
-  const { data: box, error: fetchErr } = await cvdb.from('boxes')
-    .select('rows, columns, occupancy, archived')
-    .eq('id', boxId)
-    .single();
-  if (fetchErr) throw fetchErr;
-
-  const status = box.archived
-    ? 'archived'
-    : boxStatusFromOccupancy(box.rows, box.columns, box.occupancy);
-
-  const { error: boxErr } = await cvdb.from('boxes')
-    .update({
-      deleted_at: null,
-      deleted_by: null,
-      status,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', boxId);
-  if (boxErr) throw boxErr;
-}
-
-export function parseDeletedSampleIds(auditNewValues: unknown): string[] {
-  if (!auditNewValues || typeof auditNewValues !== 'object') return [];
-  const ids = (auditNewValues as { deleted_sample_ids?: unknown }).deleted_sample_ids;
-  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+/** Restaura la caja y sus muestras (sin pisar celdas ocupadas). Devuelve los avisos. */
+export async function restoreBoxWithSamples(boxId: string): Promise<string[]> {
+  return restoreFromTrash('box', boxId);
 }
