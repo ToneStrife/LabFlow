@@ -46,6 +46,8 @@ jobs:
       BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
       BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
       BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+      BACKUP_REPO: ${{ secrets.BACKUP_REPO }}
+      BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
       RESTORE_TEST_URL: postgresql://postgres:ensayo@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
@@ -62,9 +64,12 @@ jobs:
       - name: Comprobar que los secretos estan configurados
         run: |
           faltan=0
-          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE; do
             if [ -z "${!v}" ]; then echo "::error::Falta el secreto $v (ver docs/copias-de-seguridad.md)"; faltan=1; fi
           done
+          if [ -z "$BACKUP_REPO" ] && [ -z "$BACKUP_S3_ENDPOINT" ]; then
+            echo "::error::Falta el destino: configura BACKUP_REPO + BACKUP_REPO_TOKEN (repositorio privado) o los secretos BACKUP_S3_* (ver docs/copias-de-seguridad.md)"; faltan=1
+          fi
           exit $faltan
 
       - name: Volcar y cifrar la base de datos
@@ -74,7 +79,7 @@ jobs:
         run: scripts/backup/verificar-db.sh "$RUNNER_TEMP"/salida/labflow-db-*.tar.gz.enc
 
       - name: Subir al destino externo y aplicar retencion
-        run: scripts/backup/subir-y-rotar.sh db "$(ls "$RUNNER_TEMP"/salida/labflow-db-*.tar.gz.enc)"
+        run: scripts/backup/subir.sh db "$(ls "$RUNNER_TEMP"/salida/labflow-db-*.tar.gz.enc)"
 
       - name: Avisar si ha fallado
         if: failure()
@@ -108,6 +113,8 @@ jobs:
       BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
       BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
       BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+      BACKUP_REPO: ${{ secrets.BACKUP_REPO }}
+      BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
       DIARIAS_A_GUARDAR: '8'    # 8 semanales
       MENSUALES_A_GUARDAR: '12'
     steps:
@@ -130,9 +137,12 @@ jobs:
         if: steps.toca.outputs.toca == 'si'
         run: |
           faltan=0
-          for v in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_PASSPHRASE BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+          for v in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_PASSPHRASE; do
             if [ -z "${!v}" ]; then echo "::error::Falta el secreto $v (ver docs/copias-de-seguridad.md)"; faltan=1; fi
           done
+          if [ -z "$BACKUP_REPO" ] && [ -z "$BACKUP_S3_ENDPOINT" ]; then
+            echo "::error::Falta el destino: configura BACKUP_REPO + BACKUP_REPO_TOKEN (repositorio privado) o los secretos BACKUP_S3_* (ver docs/copias-de-seguridad.md)"; faltan=1
+          fi
           exit $faltan
 
       - name: Copiar y cifrar archivos de Storage
@@ -141,7 +151,7 @@ jobs:
 
       - name: Subir al destino externo y aplicar retencion
         if: steps.toca.outputs.toca == 'si'
-        run: scripts/backup/subir-y-rotar.sh storage "$(ls "$RUNNER_TEMP"/salida/labflow-storage-*.tar.gz.enc)"
+        run: scripts/backup/subir.sh storage "$(ls "$RUNNER_TEMP"/salida/labflow-storage-*.tar.gz.enc)"
 
       - name: Avisar si ha fallado
         if: failure()

@@ -6,8 +6,8 @@ Copia automática, **cifrada** y **fuera de Supabase** de la base de datos y de 
 
 | Qué | Cuándo | Dónde queda | Cuánto se conserva |
 |---|---|---|---|
-| Base de datos (esquemas `public` y `auth`, estructura y políticas de `storage`, definición de buckets) | Cada día, 03:17 UTC | Bucket S3-compatible externo, carpeta `db/` | 30 diarias + 12 mensuales (la del día 1) |
-| Archivos de Storage (hoy: buckets `LabFlow` ≈ 130 MB y `sofia-firmware` ≈ 9 MB; `cryovault` está vacío) | Cada domingo (o a demanda) | Mismo bucket, carpeta `storage/` | 8 semanales + 12 mensuales |
+| Base de datos (esquemas `public` y `auth`, estructura y políticas de `storage`, definición de buckets) | Cada día, 03:17 UTC | Repositorio privado de GitHub (releases `db-…`) o bucket S3 externo | 30 diarias + 12 mensuales (la del día 1) |
+| Archivos de Storage (hoy: buckets `LabFlow` ≈ 130 MB y `sofia-firmware` ≈ 9 MB; `cryovault` está vacío) | Cada domingo (o a demanda) | Mismo destino (releases `storage-…` o carpeta `storage/`) | 8 semanales + 12 mensuales |
 
 - Todo se cifra **antes de salir de GitHub** con AES-256 (OpenSSL, PBKDF2) y una frase que solo conocéis vosotros. El destino solo ve archivos ilegibles.
 - Cada copia se **verifica restaurándola** en un Postgres temporal (ver más abajo). Si algo falla, el job se pone en rojo, GitHub envía un correo y se abre una incidencia con la etiqueta `copia-de-seguridad`.
@@ -20,46 +20,54 @@ Copia automática, **cifrada** y **fuera de Supabase** de la base de datos y de 
 - El proyecto antiguo de CryoVault (`yyfthcebyqylhjkrzsph`) es otro proyecto de Supabase y **no** entra en esta copia. Sus datos ya están en LabFlow (tablas `cv_*`); si va a seguir en uso, se puede duplicar el workflow con otros secretos.
 - No es una copia en caliente con recuperación a un instante exacto: el punto de recuperación es la última copia (máximo 24 h de datos perdidos).
 
-## Decisión pendiente: ¿dónde guardar las copias?
+## Destino de las copias
 
-El workflow funciona con **cualquier almacenamiento compatible con S3**. Hay que elegir uno (no se ha contratado nada):
+Hay dos destinos posibles; el workflow usa el que tenga secretos configurados (si están los dos, usa el repositorio privado).
 
-| Opción | Coste aproximado | Notas |
-|---|---|---|
-| **Cloudflare R2** (recomendada) | 10 GB gratis al mes y sin cobro por descargas; requiere cuenta y tarjeta | Tamaño previsto de todo: menos de 4 GB |
-| **Backblaze B2** | 10 GB gratis; requiere cuenta | Muy sencillo; la descarga en una restauración puede tener un coste mínimo |
-| **Amazon S3** | De pago por uso, céntimos al mes con estos tamaños | Más complejo de configurar |
-| Repositorio privado distinto de GitHub | Gratis | No implementado: habría que subir como *release*; límite de 2 GB por archivo y menos cómodo de rotar |
+**Opción A, sin darse de alta en nada nuevo (recomendada para empezar): repositorio privado de GitHub.** Cada copia cifrada se publica como *release* de un repositorio **privado distinto de LabFlow**. Es gratis, las copias están en tu cuenta de GitHub y las descargas desde la web (pestaña *Releases*). El script se niega a subir si el repositorio no es privado. Límite de GitHub: 2 GB por archivo (hoy una copia pesa decenas de MB).
 
-Con cualquiera de las tres primeras, los secretos son los mismos (solo cambia el valor de `BACKUP_S3_ENDPOINT`).
+**Opción B: almacenamiento S3-compatible** (Cloudflare R2, Backblaze B2, Amazon S3). Más independiente de GitHub, pero exige crear una cuenta en el proveedor.
+
+Cualquiera de las dos deja las copias fuera de Supabase. Con la A, una caída de Supabase no las afecta, pero dependen de tu cuenta de GitHub; si quieres una segunda copia propia, descarga de vez en cuando la última *release* a tu Synology o a un disco (las copias van cifradas, no hay riesgo).
 
 ## Secretos que debe configurar el usuario
 
-Se crean en GitHub: **repositorio → Settings → Secrets and variables → Actions → New repository secret**. Pega cada valor ahí y nunca en un chat, un archivo del repositorio o un correo.
+Se crean en GitHub: **repositorio LabFlow → Settings → Secrets and variables → Actions → New repository secret**. Pega cada valor ahí y nunca en un chat, un archivo del repositorio o un correo.
+
+**Siempre:**
 
 | Secreto | Qué es | Dónde se obtiene |
 |---|---|---|
-| `SUPABASE_DB_URL` | Cadena de conexión de Postgres del proyecto LabFlow | Supabase → proyecto → botón **Connect** → *Session pooler* (debe ser el *pooler*, no la conexión directa: GitHub solo usa IPv4). Sustituye `[YOUR-PASSWORD]` por la contraseña de la base de datos. Termina en algo como `...pooler.supabase.com:5432/postgres` |
+| `SUPABASE_DB_URL` | Cadena de conexión de Postgres del proyecto LabFlow | Supabase → proyecto → botón **Connect** → *Session pooler* (debe ser el *pooler*, no la conexión directa: GitHub solo usa IPv4). Sustituye `[YOUR-PASSWORD]` por la contraseña de la base de datos |
 | `SUPABASE_URL` | URL del proyecto, p. ej. `https://syuulozqwzveujlgppml.supabase.co` | Supabase → Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | Clave `service_role` (solo para leer los archivos de Storage) | Supabase → Project Settings → API Keys. Es una clave muy poderosa: no la uses en ningún otro sitio |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave `service_role` (solo para leer los archivos de Storage) | Supabase → Project Settings → API Keys. Es muy poderosa: no la uses en ningún otro sitio |
 | `BACKUP_PASSPHRASE` | Frase de cifrado: larga y aleatoria (mínimo 30 caracteres) | La inventas tú (p. ej. 5–6 palabras al azar). **Guárdala también en un gestor de contraseñas y en papel: sin ella las copias no se pueden abrir y no hay forma de recuperarla** |
-| `BACKUP_S3_ENDPOINT` | URL del almacenamiento. R2: `https://<ID_CUENTA>.r2.cloudflarestorage.com`. B2: `https://s3.<region>.backblazeb2.com` | Panel del proveedor |
-| `BACKUP_S3_BUCKET` | Nombre del bucket (créalo **privado**, p. ej. `labflow-copias`) | Panel del proveedor |
-| `BACKUP_S3_ACCESS_KEY_ID` | ID de la clave de acceso | Panel del proveedor: crea un token **solo para ese bucket** con lectura y escritura |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | Secreto de esa clave | Se muestra una sola vez al crearla |
-| `BACKUP_S3_REGION` *(opcional)* | Región; por defecto `auto` (vale para R2). Para B2 pon la de tu bucket, p. ej. `eu-central-003` | Panel del proveedor |
 
-Consejo: crea la clave del bucket **sin permiso de borrado** si el proveedor lo permite y activa el versionado/bloqueo de objetos, para que ni un fallo ni un atacante puedan borrar el histórico (la retención de los scripts necesita borrar; en ese caso limpia a mano de vez en cuando).
+**Destino A (repositorio privado):**
+
+| Secreto | Qué es | Dónde se obtiene |
+|---|---|---|
+| `BACKUP_REPO` | `propietario/nombre` del repositorio de copias, p. ej. `ToneStrife/labflow-copias` | Crea antes en GitHub un repositorio nuevo, **privado** y vacío (puedes marcar «Add a README») |
+| `BACKUP_REPO_TOKEN` | Token de GitHub con acceso solo a ese repositorio | GitHub → tu foto → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate. *Repository access*: *Only select repositories* → el de copias. *Permissions → Repository → Contents*: **Read and write**. Caducidad: la máxima (1 año); apunta la fecha para renovarlo, porque al caducar las copias fallan (y avisan) |
+
+**Destino B (S3-compatible)**, en lugar de los dos anteriores:
+
+| Secreto | Qué es |
+|---|---|
+| `BACKUP_S3_ENDPOINT` | URL del almacenamiento. R2: `https://<ID_CUENTA>.r2.cloudflarestorage.com`. B2: `https://s3.<region>.backblazeb2.com` |
+| `BACKUP_S3_BUCKET` | Nombre del bucket, privado |
+| `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | Clave de acceso solo para ese bucket, con lectura y escritura |
+| `BACKUP_S3_REGION` *(opcional)* | Por defecto `auto` (vale para R2); en B2 la de tu bucket |
 
 ### Activarlo
 
-1. Elige destino y crea el bucket privado y su clave.
-2. Crea los 9 secretos (8 si omites `BACKUP_S3_REGION`).
+1. Crea el repositorio privado de copias y su token (destino A), o el bucket y su clave (destino B).
+2. Crea los secretos: los 4 «Siempre» más los del destino elegido.
 3. En GitHub → pestaña **Actions** → *Copia de seguridad (Supabase)* → **Run workflow**. Tarda unos minutos.
-4. Entra en tu bucket y comprueba que aparecen `db/diaria/labflow-db-AAAA-MM-DD.tar.gz.enc` y (con *incluir Storage* marcado) `storage/diaria/labflow-storage-….enc`.
+4. Comprueba el destino: en el destino A, pestaña *Releases* del repositorio de copias (`db-diaria-AAAA-MM-DD` y, con *incluir Storage* marcado, `storage-diaria-…`); en el B, `db/diaria/labflow-db-AAAA-MM-DD.tar.gz.enc` en el bucket.
 5. A partir de ahí corre sola cada día. Si un día falla recibirás un correo de GitHub y una incidencia.
 
-Nota: GitHub desactiva los workflows programados si el repositorio lleva 60 días sin actividad. Mira de vez en cuando la pestaña Actions o la carpeta del bucket (debería haber un archivo con la fecha de ayer).
+Nota: GitHub desactiva los workflows programados si el repositorio lleva 60 días sin actividad. Mira de vez en cuando la pestaña Actions o las *Releases* (debería haber una con la fecha de ayer).
 
 ## Cómo se comprueba que una copia es válida
 
@@ -80,7 +88,7 @@ Si el laboratorio crece, sube los mínimos de `tablas-clave.txt`.
 Necesitas un ordenador con **PostgreSQL 17 (cliente: `psql` y `pg_restore`)**, `openssl` y Node 20. En Windows lo más fácil es WSL (Ubuntu): `sudo apt install postgresql-client openssl` y `curl`. La restauración **no se hace sobre el proyecto actual**, sino sobre uno nuevo y vacío.
 
 1. **Crea un proyecto nuevo** en Supabase y apunta su cadena de conexión (Session pooler) y su `service_role`.
-2. **Descarga la copia** que quieras (la más reciente suele ser lo correcto) desde el bucket: `db/diaria/labflow-db-FECHA.tar.gz.enc` (y `storage/…` si hay que recuperar archivos). Con el panel del proveedor o con la CLI: `aws --endpoint-url <ENDPOINT> s3 cp s3://<BUCKET>/db/diaria/labflow-db-FECHA.tar.gz.enc .`
+2. **Descarga la copia** que quieras (normalmente la más reciente): en el destino A, desde la web del repositorio de copias → *Releases* → release `db-diaria-FECHA` → archivo `labflow-db-FECHA.tar.gz.enc` (y la de `storage-…` si hay que recuperar archivos). En el B, desde el panel del proveedor o con `aws --endpoint-url <ENDPOINT> s3 cp s3://<BUCKET>/db/diaria/labflow-db-FECHA.tar.gz.enc .`
 3. **Prepara el entorno** (frase en variable; no queda en el historial si empiezas la línea con un espacio):
    ```bash
    git clone https://github.com/ToneStrife/LabFlow && cd LabFlow
@@ -117,11 +125,11 @@ Hecho el 2026-11-29 en un Postgres 16 (WSL, Ubuntu 24.04), sin tocar Supabase. N
 | `cv_samples` por debajo del mínimo de filas | Falla (código 1) |
 | `descargar-storage.mjs` contra una API de Storage simulada (carpetas anidadas, bucket vacío) | Correcto |
 
-**Lo que este ensayo no demuestra** y se comprobará en la primera ejecución real: la conexión al *pooler* de Supabase y la compatibilidad de `pg_dump 17` con la base real (la prueba diaria de restauración del workflow lo vigila), y la restauración sobre un proyecto Supabase nuevo de verdad (los permisos del rol `postgres` de Supabase difieren algo de un superusuario; `restaurar-db.sh` está pensado para ello, pero conviene hacer un simulacro con un proyecto nuevo de prueba antes de necesitarlo).
+**Lo que este ensayo no demuestra** y se comprobará en la primera ejecución real: la subida y la retención en el destino (`subir-github.sh` y `subir-y-rotar.sh` solo se han revisado de sintaxis, no ejecutado contra GitHub ni S3), la conexión al *pooler* de Supabase y la compatibilidad de `pg_dump 17` con la base real (la prueba diaria de restauración del workflow lo vigila), y la restauración sobre un proyecto Supabase nuevo de verdad (los permisos del rol `postgres` de Supabase difieren algo de un superusuario; `restaurar-db.sh` está pensado para ello, pero conviene hacer un simulacro con un proyecto nuevo de prueba antes de necesitarlo).
 
 ## Ficheros
 
 - `.github/workflows/copia-de-seguridad.yml`: programación, verificación y alertas.
-- `scripts/backup/copiar-db.sh`, `verificar-db.sh`, `subir-y-rotar.sh`, `copiar-storage.sh`, `descargar-storage.mjs`: copia.
+- `scripts/backup/copiar-db.sh`, `verificar-db.sh`, `subir.sh` (elige destino), `subir-github.sh`, `subir-y-rotar.sh` (S3), `copiar-storage.sh`, `descargar-storage.mjs`: copia.
 - `scripts/backup/restaurar-db.sh`, `restaurar-storage.mjs`: restauración.
 - `scripts/backup/tablas-clave.txt`: tablas y mínimos que se comprueban.
