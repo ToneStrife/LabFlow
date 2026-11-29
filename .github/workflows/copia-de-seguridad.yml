@@ -1,0 +1,159 @@
+name: Copia de seguridad (Supabase)
+
+# Copia diaria cifrada de la base de datos y, los domingos, de los archivos de
+# Storage, hacia un destino S3-compatible FUERA de Supabase.
+# Documentacion y secretos necesarios: docs/copias-de-seguridad.md
+on:
+  schedule:
+    - cron: '17 3 * * *'   # cada dia a las 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      incluir_storage:
+        description: 'Copiar tambien los archivos de Storage'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copia-de-seguridad
+  cancel-in-progress: false
+
+jobs:
+  base-de-datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    services:
+      # Postgres desechable donde se RESTAURA la copia para comprobar que sirve
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ensayo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+      RESTORE_TEST_URL: postgresql://postgres:ensayo@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar cliente de PostgreSQL 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          pg_dump --version
+
+      - name: Comprobar que los secretos estan configurados
+        run: |
+          faltan=0
+          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::Falta el secreto $v (ver docs/copias-de-seguridad.md)"; faltan=1; fi
+          done
+          exit $faltan
+
+      - name: Volcar y cifrar la base de datos
+        run: scripts/backup/copiar-db.sh "$RUNNER_TEMP/salida"
+
+      - name: Verificar la copia (restauracion de ensayo)
+        run: scripts/backup/verificar-db.sh "$RUNNER_TEMP"/salida/labflow-db-*.tar.gz.enc
+
+      - name: Subir al destino externo y aplicar retencion
+        run: scripts/backup/subir-y-rotar.sh db "$(ls "$RUNNER_TEMP"/salida/labflow-db-*.tar.gz.enc)"
+
+      - name: Avisar si ha fallado
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const titulo = 'La copia de seguridad de LabFlow ha fallado';
+            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const abiertas = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'copia-de-seguridad' });
+            const cuerpo = `Fallo de la copia de la base de datos el ${new Date().toISOString()}.\n\nRegistro: ${url}\n\nGuia: docs/copias-de-seguridad.md`;
+            if (abiertas.data.length) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: abiertas.data[0].number, body: cuerpo });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title: titulo, body: cuerpo, labels: ['copia-de-seguridad'] });
+            }
+
+  storage:
+    # Los archivos cambian poco y pesan mas: copia semanal (domingo) o a demanda.
+    if: github.event_name == 'schedule' || inputs.incluir_storage
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+      DIARIAS_A_GUARDAR: '8'    # 8 semanales
+      MENSUALES_A_GUARDAR: '12'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Decidir si hoy toca copiar Storage
+        id: toca
+        run: |
+          # Programado: solo domingos. Manual: siempre que se haya marcado.
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%u)" != "7" ]; then
+            echo "toca=no" >> "$GITHUB_OUTPUT"; echo "Hoy no es domingo: se omite Storage."
+          else
+            echo "toca=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comprobar secretos
+        if: steps.toca.outputs.toca == 'si'
+        run: |
+          faltan=0
+          for v in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_PASSPHRASE BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::Falta el secreto $v (ver docs/copias-de-seguridad.md)"; faltan=1; fi
+          done
+          exit $faltan
+
+      - name: Copiar y cifrar archivos de Storage
+        if: steps.toca.outputs.toca == 'si'
+        run: scripts/backup/copiar-storage.sh "$RUNNER_TEMP/salida"
+
+      - name: Subir al destino externo y aplicar retencion
+        if: steps.toca.outputs.toca == 'si'
+        run: scripts/backup/subir-y-rotar.sh storage "$(ls "$RUNNER_TEMP"/salida/labflow-storage-*.tar.gz.enc)"
+
+      - name: Avisar si ha fallado
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const titulo = 'La copia de seguridad de LabFlow ha fallado';
+            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const abiertas = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'copia-de-seguridad' });
+            const cuerpo = `Fallo de la copia de archivos (Storage) el ${new Date().toISOString()}.\n\nRegistro: ${url}\n\nGuia: docs/copias-de-seguridad.md`;
+            if (abiertas.data.length) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: abiertas.data[0].number, body: cuerpo });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title: titulo, body: cuerpo, labels: ['copia-de-seguridad'] });
+            }

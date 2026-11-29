@@ -1,0 +1,17 @@
+# Tablas cuyo recuento se comprueba tras restaurar la copia.
+# Formato: esquema.tabla  minimo_de_filas
+# Si la tabla restaurada tiene menos filas que el minimo, la copia se considera invalida.
+# Ademas el recuento restaurado debe coincidir con el que habia en origen al copiar.
+# Sube el minimo cuando el laboratorio crezca (p. ej. cv_samples).
+public.cv_samples 1500
+public.cv_boxes 20
+public.cv_freezers 2
+public.cv_audit_logs 1000
+public.requests 50
+public.request_items 100
+public.inventory 100
+public.vendors 30
+public.profiles 5
+public.role_permissions 50
+public.fluorochromes 100
+auth.users 5
