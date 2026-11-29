@@ -17,6 +17,7 @@ export const PESTANAS_ADMIN = [
   { value: "email-logs", permission: "email_templates.manage" },
   { value: "notifications", permission: "notifications.send" },
   { value: "permissions", permission: "permissions.manage" },
+  { value: "papelera", permission: "papelera.view" },
 ] as const;
 
 type Pestana = (typeof PESTANAS_ADMIN)[number];
