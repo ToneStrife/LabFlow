@@ -237,8 +237,10 @@ serve(async (req) => {
     ]);
 
     if (fromPedido && !remitentesPermitidos.has(normalizeEmail(fromPedido))) {
+      // Sin esto el registro de correos guardaba el fallo sin motivo.
+      logErrorMessage = `Remitente no permitido: ${fromPedido}`;
       return new Response(
-        JSON.stringify({ error: `Remitente no permitido: ${fromPedido}` }),
+        JSON.stringify({ error: logErrorMessage }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
