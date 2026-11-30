@@ -55,14 +55,46 @@ const emailsDe = async (admin: Cliente, ids: string[]): Promise<Set<string>> => 
   return new Set((data ?? []).map((fila: any) => normalizar(fila.email)).filter(Boolean));
 };
 
-/** Correos de las personas de mis labs (para remitentes permitidos). */
-export const emailsDeMisLabs = async (admin: Cliente, userId: string): Promise<Set<string>> =>
-  emailsDe(admin, [...(await idsQueComparten(admin, userId))]);
+/**
+ * Correos de envío (lab_members.smtp_from) fijados en esos labs y, si se indica,
+ * los de esa persona en cualquiera de sus labs. El buzón con el que alguien envía
+ * puede no ser el de su perfil (perfil niceto@ugr.es, envío niceto@go.ugr.es).
+ */
+const remitentesDeLabs = async (admin: Cliente, labIds: string[], userId?: string): Promise<Set<string>> => {
+  const filas: any[] = [];
+  if (labIds.length > 0) {
+    const { data, error } = await admin.from("lab_members").select("smtp_from").in("lab_id", labIds);
+    if (error) throw new Error(`No se pudo leer los remitentes del laboratorio: ${error.message}`);
+    filas.push(...(data ?? []));
+  }
+  if (userId) {
+    const { data, error } = await admin.from("lab_members").select("smtp_from").eq("user_id", userId);
+    if (error) throw new Error(`No se pudo leer los remitentes propios: ${error.message}`);
+    filas.push(...(data ?? []));
+  }
+  return new Set(filas.map((fila: any) => normalizar(fila.smtp_from)).filter(Boolean));
+};
 
-/** Correos cuyas cuentas SMTP puede ver/editar: la propia y las de personas de labs que administra. */
+/** Correos de las personas de mis labs y sus buzones de envío (para remitentes permitidos). */
+export const emailsDeMisLabs = async (admin: Cliente, userId: string): Promise<Set<string>> => {
+  const labs = [...(await rolesPorLab(admin, userId)).keys()];
+  const [perfiles, remitentes] = await Promise.all([
+    emailsDe(admin, [userId, ...(await miembrosDeLabs(admin, labs))]),
+    remitentesDeLabs(admin, labs),
+  ]);
+  return new Set([...perfiles, ...remitentes]);
+};
+
+/**
+ * Correos cuyas cuentas SMTP puede ver/editar: la propia (perfil y buzón de envío)
+ * y las de personas de labs que administra.
+ */
 export const emailsGestionables = async (admin: Cliente, userId: string): Promise<Set<string>> => {
   const roles = await rolesPorLab(admin, userId);
   const labsAdmin = [...roles.entries()].filter(([, rol]) => rol === "admin_lab").map(([lab]) => lab);
-  const ids = [userId, ...(await miembrosDeLabs(admin, labsAdmin))];
-  return emailsDe(admin, ids);
+  const [perfiles, remitentes] = await Promise.all([
+    emailsDe(admin, [userId, ...(await miembrosDeLabs(admin, labsAdmin))]),
+    remitentesDeLabs(admin, labsAdmin, userId),
+  ]);
+  return new Set([...perfiles, ...remitentes]);
 };
