@@ -63,16 +63,21 @@ export const resolveLabSlug = (loc: Pick<Location, "hostname" | "search"> = wind
 /** Se calcula una vez al cargar: cambiar de lab es cambiar de dirección. */
 export const ACTIVE_LAB_SLUG: string = resolveLabSlug();
 
-/** Dirección de otro lab, para el selector. */
+/**
+ * Dirección de otro lab, para el selector. El lab por defecto (FarBioQ) vive en
+ * el dominio base (lab-flow.es), no en su subdominio: ahí es donde la gente ya
+ * tiene la sesión iniciada.
+ */
 export const labUrl = (slug: string, loc: Location = window.location): string => {
   const host = loc.hostname.toLowerCase();
   const puerto = loc.port ? `:${loc.port}` : "";
+  const destino = slug.toLowerCase() === DEFAULT_LAB_SLUG ? BASE_DOMAIN : `${slug}.${BASE_DOMAIN}`;
   if (host === BASE_DOMAIN || host.endsWith(`.${BASE_DOMAIN}`)) {
-    return `${loc.protocol}//${slug}.${BASE_DOMAIN}${puerto}/`;
+    return `${loc.protocol}//${destino}${puerto}/`;
   }
   if (esEntornoDePruebas(host)) {
     return `${loc.origin}${loc.pathname}?lab=${encodeURIComponent(slug)}#/dashboard`;
   }
-  // Dominio de producción anterior a las subwebs: se manda al subdominio del lab.
-  return `${loc.protocol}//${slug}.${BASE_DOMAIN}/`;
+  // Dominio de producción anterior a las subwebs: se manda al dominio del lab.
+  return `${loc.protocol}//${destino}/`;
 };
