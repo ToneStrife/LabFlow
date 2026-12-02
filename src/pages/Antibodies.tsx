@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import ListPagination from "@/components/ListPagination";
 import { useSedeActiva } from "@/components/SedeContextProvider";
+import ScanVialLabelButton from "@/components/antibodies/ScanVialLabelButton";
 import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 import { formatEuros } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
@@ -333,7 +334,23 @@ const VialsDialog: React.FC<{
                 const dd = daysToExpiry(v.expires_at);
                 return (
                   <TableRow key={v.id}>
-                    <TableCell>{v.lot ?? "—"}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        {v.lot ?? "—"}
+                        {canManage && (
+                          <ScanVialLabelButton
+                            size="icon"
+                            label="Leer lote y caducidad de este vial"
+                            onRead={({ lot, expiresAt }) =>
+                              saveVial.mutate({
+                                id: v.id,
+                                data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) },
+                              })
+                            }
+                          />
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{fecha(v.received_at)}</TableCell>
                     <TableCell>
                       {fecha(v.expires_at)}
@@ -371,7 +388,18 @@ const VialsDialog: React.FC<{
 
         {canManage && (
           <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-5">
-            <Field label="Lote"><Input value={form.lot} onChange={(e) => setForm({ ...form, lot: e.target.value })} /></Field>
+            <Field label="Lote">
+              <div className="flex gap-1">
+                <Input value={form.lot} onChange={(e) => setForm({ ...form, lot: e.target.value })} />
+                <ScanVialLabelButton
+                  size="icon"
+                  label="Leer lote y caducidad del vial"
+                  onRead={({ lot, expiresAt }) =>
+                    setForm((f) => ({ ...f, lot: lot ?? f.lot, expires_at: expiresAt ?? f.expires_at }))
+                  }
+                />
+              </div>
+            </Field>
             <Field label="Recibido"><Input type="date" value={form.received_at} onChange={(e) => setForm({ ...form, received_at: e.target.value })} /></Field>
             <Field label="Caducidad"><Input type="date" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} /></Field>
             <Field label="Ubicación"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Nevera 2, caja 3" /></Field>

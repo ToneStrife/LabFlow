@@ -37,6 +37,7 @@ import {
   FlaskConical,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import ScanVialLabelButton from "@/components/antibodies/ScanVialLabelButton";
 import { useAbProducts } from "@/hooks/use-antibodies";
 import { abLabel, abNorm, type AbProduct } from "@/lib/antibodies";
 import { SupabaseRequestItem } from "@/data/types";
@@ -819,16 +820,28 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
                                   Anticuerpo: {abLabel(abByItem.get(item.requestItemId)!)}
                                 </span>
                               </p>
-                              <label className="flex shrink-0 items-center gap-1.5 text-xs">
-                                <Checkbox
-                                  checked={!form.watch(`items.${index}.abSkip`)}
-                                  onCheckedChange={(c) =>
-                                    form.setValue(`items.${index}.abSkip`, !c, { shouldDirty: true })
-                                  }
-                                  disabled={isSubmitting}
-                                />
-                                Registrar viales
-                              </label>
+                              <div className="flex shrink-0 items-center gap-2">
+                                {!form.watch(`items.${index}.abSkip`) && (
+                                  <ScanVialLabelButton
+                                    disabled={isSubmitting}
+                                    onRead={({ lot, expiresAt }) => {
+                                      if (lot) form.setValue(`items.${index}.abLot`, lot, { shouldDirty: true });
+                                      if (expiresAt)
+                                        form.setValue(`items.${index}.abExpiresAt`, expiresAt, { shouldDirty: true });
+                                    }}
+                                  />
+                                )}
+                                <label className="flex items-center gap-1.5 text-xs">
+                                  <Checkbox
+                                    checked={!form.watch(`items.${index}.abSkip`)}
+                                    onCheckedChange={(c) =>
+                                      form.setValue(`items.${index}.abSkip`, !c, { shouldDirty: true })
+                                    }
+                                    disabled={isSubmitting}
+                                  />
+                                  Registrar viales
+                                </label>
+                              </div>
                             </div>
                             {!form.watch(`items.${index}.abSkip`) && (
                               <div className="grid gap-2 sm:grid-cols-2">
