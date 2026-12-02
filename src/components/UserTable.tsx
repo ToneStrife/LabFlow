@@ -19,7 +19,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import SedeDot from "@/components/SedeDot";
-import { SEDES, TODAS_LAS_SEDES } from "@/lib/sedes";
+import { TODAS_LAS_SEDES } from "@/lib/sedes";
+import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 import { ROL_ETIQUETA } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +49,7 @@ const UserTable: React.FC<UserTableProps> = ({
   isDeletingUser,
   isResettingPassword,
 }) => {
+  const { sedes } = useLabsCatalog();
   const availableRoles: Profile["role"][] = ["Requester", "Order Manager", "Admin"];
 
   return (
@@ -115,7 +117,7 @@ const UserTable: React.FC<UserTableProps> = ({
                       <SelectItem value={TODAS_LAS_SEDES} className="text-xs">
                         Todas
                       </SelectItem>
-                      {SEDES.map((sede) => (
+                      {sedes.map((sede) => (
                         <SelectItem key={sede.id} value={sede.id} className="text-xs">
                           <span className="flex items-center gap-2">
                             <SedeDot color={sede.color} />

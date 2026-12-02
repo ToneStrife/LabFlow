@@ -16,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader2 } from "lucide-react";
 import { Address } from "@/data/types";
 import SedeDot from "@/components/SedeDot";
-import { SEDES, TODAS_LAS_SEDES } from "@/lib/sedes";
+import { TODAS_LAS_SEDES } from "@/lib/sedes";
+import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 
 const addressFormSchema = z.object({
   name: z.string().min(1, { message: "El nombre de la dirección es obligatorio." }),
@@ -49,6 +50,9 @@ const AddressForm: React.FC<AddressFormProps> = ({
   isSubmitting,
   showSede = false,
 }) => {
+  // Sedes del laboratorio activo. La lista fija de FarBioQ (SEDES) ofrecía
+  // CIBM/Farmacia en otros labs y la dirección se guardaba en un lab ajeno.
+  const { sedes } = useLabsCatalog();
   const form = useForm<AddressFormValues>({
     resolver: zodResolver(addressFormSchema),
     defaultValues: initialData ? {
@@ -121,7 +125,7 @@ const AddressForm: React.FC<AddressFormProps> = ({
                 </FormControl>
                 <SelectContent>
                   <SelectItem value={TODAS_LAS_SEDES}>Sin sede asignada</SelectItem>
-                  {SEDES.map((sede) => (
+                  {sedes.map((sede) => (
                     <SelectItem key={sede.id} value={sede.id}>
                       <span className="flex items-center gap-2">
                         <SedeDot color={sede.color} />

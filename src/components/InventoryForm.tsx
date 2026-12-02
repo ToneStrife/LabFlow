@@ -22,7 +22,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { InventoryItem } from "@/hooks/use-inventory";
 import { useSedeActiva } from "@/components/SedeContextProvider";
-import { SEDES } from "@/lib/sedes";
+import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 
 const inventoryFormSchema = z.object({
   product_name: z.string().min(1, { message: "El nombre del producto es obligatorio." }),
@@ -52,6 +52,7 @@ interface InventoryFormProps {
 
 const InventoryForm: React.FC<InventoryFormProps> = ({ initialData, onSubmit, onCancel, isSubmitting }) => {
   const { sedeActiva } = useSedeActiva();
+  const { sedes } = useLabsCatalog();
   const form = useForm<InventoryFormValues>({
     resolver: zodResolver(inventoryFormSchema),
     defaultValues: initialData ? {
@@ -181,7 +182,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({ initialData, onSubmit, on
                 </FormControl>
                 <SelectContent>
                   <SelectItem value="none">Sin asignar</SelectItem>
-                  {SEDES.map((sede) => (
+                  {sedes.map((sede) => (
                     <SelectItem key={sede.id} value={sede.id}>
                       {sede.name}
                     </SelectItem>

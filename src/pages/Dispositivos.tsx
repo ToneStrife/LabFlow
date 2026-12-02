@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { pageContainerClass, pageTitleClass, pageDescriptionClass } from "@/lib/layout";
-import { SEDES } from "@/lib/sedes";
+import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 import SedeDot from "@/components/SedeDot";
 import { useSession } from "@/components/SessionContextProvider";
 import {
@@ -334,6 +334,7 @@ const ClavesYRedes: React.FC<{ device: SofiaDevice }> = ({ device }) => {
 };
 
 const TarjetaSofia: React.FC<{ device: SofiaDevice; firmwares: SofiaFirmware[] }> = ({ device, firmwares }) => {
+  const { sedes } = useLabsCatalog();
   const [form, setForm] = React.useState<SofiaDeviceOpciones>(() => opcionesDe(device));
   const update = useUpdateSofia();
   const remove = useRemoveSofia();
@@ -514,7 +515,7 @@ const TarjetaSofia: React.FC<{ device: SofiaDevice; firmwares: SofiaFirmware[] }
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {SEDES.map((s) => (
+                      {sedes.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
                           <span className="flex items-center gap-2">
                             <SedeDot color={s.color} /> {s.name}
