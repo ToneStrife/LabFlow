@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -62,7 +62,7 @@ const EditReceivedItemDialog: React.FC<EditReceivedItemDialogProps> = ({
   const isSubmitting = correctQuantityMutation.isPending;
 
   const form = useForm<EditReceivedItemFormValues>({
-    resolver: zodResolver(editReceivedItemSchema),
+    resolver: zodResolver(editReceivedItemSchema) as Resolver<EditReceivedItemFormValues>,
     defaultValues: itemData || undefined,
     values: itemData || undefined,
   });
