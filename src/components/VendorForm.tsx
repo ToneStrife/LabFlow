@@ -79,7 +79,9 @@ const VendorForm: React.FC<VendorFormProps> = ({
           phone: null,
           notes: null,
           brands: null,
-          scope: "global",
+          // La base de datos no deja crear proveedores globales (solo del lab):
+          // con "global" por defecto el alta fallaba con un error de seguridad.
+          scope: "lab",
           lab_id: defaultLabId,
         },
   });
@@ -139,7 +141,9 @@ const VendorForm: React.FC<VendorFormProps> = ({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="global">Global (todos los labs)</SelectItem>
+                      {initialData?.scope === "global" && (
+                        <SelectItem value="global">Global (todos los labs)</SelectItem>
+                      )}
                       <SelectItem value="lab">Solo de un laboratorio</SelectItem>
                     </SelectContent>
                   </Select>
