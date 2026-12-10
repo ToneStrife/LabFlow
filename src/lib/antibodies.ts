@@ -75,6 +75,8 @@ export interface AbVial {
   status: VialStatus;
   request_id: string | null;
   request_item_id: string | null;
+  /** Línea del albarán con la que entró; null si se añadió a mano */
+  received_item_id?: string | null;
   notes: string | null;
   created_at: string;
 }

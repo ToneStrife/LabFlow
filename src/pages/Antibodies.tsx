@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, FileUp, Loader2, PackagePlus, Pencil, PlusCircle, Search, ShoppingCart, Trash2 } from "lucide-react";
+import ArrivalSuggestions from "@/components/antibodies/ArrivalSuggestions";
 import ImportAntibodiesDialog from "@/components/antibodies/ImportAntibodiesDialog";
 import ErrorState from "@/components/ErrorState";
 import ReorderDialog from "@/components/ReorderDialog";
@@ -18,6 +19,8 @@ import ScanVialLabelButton from "@/components/antibodies/ScanVialLabelButton";
 import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 import { formatEuros } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
+import { useIgnoredArrivals, useReceivedLines, useRegisterArrivalVials } from "@/hooks/use-antibody-arrivals";
+import { findArrivals, type Arrival } from "@/lib/antibody-arrivals";
 import { useCan } from "@/hooks/use-permissions";
 import { useClientPagination } from "@/hooks/use-client-pagination";
 import {
@@ -136,7 +139,9 @@ const ProductDialog: React.FC<{
   product?: AbProduct;
   /** Para un anticuerpo nuevo: técnica de la pestaña abierta y sede activa */
   defaults: { application: AbApplication; sedeId: string | null };
-}> = ({ open, onOpenChange, product, defaults }) => {
+  /** Para un anticuerpo nuevo: datos ya conocidos (p. ej. de un pedido recibido) */
+  prefill?: Partial<ProductDraft>;
+}> = ({ open, onOpenChange, product, defaults, prefill }) => {
   const { sedes } = useLabsCatalog();
   const save = useSaveAbProduct();
   const { data: fluors } = useFluorochromes();
@@ -146,10 +151,14 @@ const ProductDialog: React.FC<{
 
   React.useEffect(() => {
     if (open) {
-      setD(product ? draftOf(product) : { ...emptyDraft, applications: [defaults.application], sede_id: defaults.sedeId });
+      setD(
+        product
+          ? draftOf(product)
+          : { ...emptyDraft, applications: [defaults.application], sede_id: defaults.sedeId, ...prefill },
+      );
       setErr(null);
     }
-  }, [open, product, defaults.application, defaults.sedeId]);
+  }, [open, product, defaults.application, defaults.sedeId, prefill]);
 
   const set = (k: Exclude<keyof ProductDraft, "applications" | "sede_id">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setD((x) => ({ ...x, [k]: e.target.value }));
@@ -441,6 +450,12 @@ const Antibodies = () => {
   const [productOpen, setProductOpen] = React.useState(false);
   const [vialsFor, setVialsFor] = React.useState<string | null>(null);
   const [reorderOpen, setReorderOpen] = React.useState(false);
+  // Anticuerpos recibidos en pedidos que aún no están aquí
+  const [prefill, setPrefill] = React.useState<Partial<ProductDraft> | undefined>();
+  const fluors = useFluorochromes();
+  const receivedLines = useReceivedLines(canManage);
+  const { ignored, ignore, restoreAll } = useIgnoredArrivals();
+  const registerVials = useRegisterArrivalVials();
 
   const detectorByFluor = React.useMemo(
     () => new Map((detectors.data ?? []).map((d) => [d.fluorochrome_id, d.detector])),
@@ -493,6 +508,38 @@ const Antibodies = () => {
     [inScope, vialsByProduct],
   );
 
+  const arrivals = React.useMemo(
+    () =>
+      findArrivals({
+        lines: receivedLines.data ?? [],
+        products: products.data ?? [],
+        vials: vials.data ?? [],
+        fluors: fluors.data ?? [],
+        ignored,
+        sedeActiva,
+      }),
+    [receivedLines.data, products.data, vials.data, fluors.data, ignored, sedeActiva],
+  );
+  const addFromArrival = ({ line, guess }: Arrival) => {
+    setEditing(undefined);
+    setPrefill({
+      marker: guess.marker,
+      fluorochrome: guess.fluorochrome,
+      clone: guess.clone,
+      vendor_name: line.brand?.trim() ?? "",
+      catalog_number: line.catalog_number ?? "",
+      format: line.format ?? "",
+      notes: line.product_name,
+      ...(guess.application ? { applications: [guess.application] } : {}),
+    });
+    setProductOpen(true);
+  };
+  const registerFromArrival = (arrival: Arrival) =>
+    registerVials.mutate(
+      { arrival, sedeId: sedeActiva },
+      { onSuccess: () => arrival.product && setVialsFor(arrival.product.id) },
+    );
+
   const reorderItems: InventoryItem[] = (products.data ?? [])
     .filter((p) => selected.includes(p.id))
     .map((p) => ({
@@ -537,12 +584,25 @@ const Antibodies = () => {
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <FileUp className="mr-2 h-4 w-4" /> Importar Excel
             </Button>
-            <Button onClick={() => { setEditing(undefined); setProductOpen(true); }}>
+            <Button onClick={() => { setEditing(undefined); setPrefill(undefined); setProductOpen(true); }}>
               <PlusCircle className="mr-2 h-4 w-4" /> Nuevo anticuerpo
             </Button>
           </div>
         )}
       </div>
+
+      {canManage && (
+        <ArrivalSuggestions
+          arrivals={arrivals}
+          canManage={canManage}
+          busyId={registerVials.isPending ? registerVials.variables?.arrival.line.id ?? null : null}
+          ignoredCount={ignored.size}
+          onAddProduct={addFromArrival}
+          onRegisterVials={registerFromArrival}
+          onIgnore={(a) => ignore(a.line.id)}
+          onRestoreIgnored={restoreAll}
+        />
+      )}
 
       <div role="tablist" aria-label="Técnica" className="flex gap-1 overflow-x-auto border-b">
         {([{ id: "all" as AppTab, short: "Todos", label: "Todas las técnicas" }, ...AB_APPLICATIONS] as { id: AppTab; short: string; label: string }[]).map((a) => {
@@ -708,6 +768,7 @@ const Antibodies = () => {
         onOpenChange={setProductOpen}
         product={editing}
         defaults={{ application: tab === "all" ? "flow" : tab, sedeId: sedeActiva }}
+        prefill={prefill}
       />
       <ImportAntibodiesDialog
         open={importOpen}
