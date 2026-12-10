@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { CopyPlus, GitBranch, Loader2, PlusCircle, Trash2 } from "lucide-react";
+import { CopyPlus, Eye, GitBranch, Loader2, Pencil, PlusCircle, Trash2 } from "lucide-react";
 import ErrorState from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -64,9 +64,13 @@ const Panels = () => {
               </TableRow>
             )}
             {(data ?? []).map((p) => (
-              <TableRow key={p.id}>
+              <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/panels/${p.id}`)}>
                 <TableCell className="font-medium">
-                  <Link to={`/panels/${p.id}`} className="hover:underline">
+                  <Link
+                    to={`/panels/${p.id}`}
+                    className="text-primary underline-offset-4 hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {p.name}
                   </Link>
                   {p.parent_panel_id && nameById.get(p.parent_panel_id) && (
@@ -77,7 +81,13 @@ const Panels = () => {
                 <TableCell>{p.owner_name ?? "—"}</TableCell>
                 <TableCell>{fecha(p.panel_date)}</TableCell>
                 <TableCell>{p.n_samples}</TableCell>
-                <TableCell className="whitespace-nowrap text-right">
+                <TableCell className="whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                  <Button variant="outline" size="sm" asChild className="mr-1">
+                    <Link to={`/panels/${p.id}`} aria-label={`${canManage ? "Editar" : "Ver"} ${p.name}`}>
+                      {canManage ? <Pencil className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}
+                      {canManage ? "Editar" : "Ver"}
+                    </Link>
+                  </Button>
                   {canManage && (
                     <>
                       <Button
