@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ const NotificationSenderForm: React.FC = () => {
   const sendTestNotificationMutation = useSendTestNotification(); // Hook de prueba
 
   const form = useForm<NotificationFormValues>({
-    resolver: zodResolver(notificationFormSchema),
+    resolver: zodResolver(notificationFormSchema) as Resolver<NotificationFormValues>,
     defaultValues: {
       title: "",
       body: "",

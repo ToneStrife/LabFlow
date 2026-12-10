@@ -1,6 +1,6 @@
 import React, { useCallback } from "react";
 import { createPortal } from "react-dom";
-import { useForm, useFieldArray, useWatch } from "react-hook-form";
+import { type Resolver, useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -221,7 +221,7 @@ const ReceiveItemsDialog: React.FC<ReceiveItemsDialogProps> = ({
   }, [requestItems, aggregatedReceived]);
 
   const form = useForm<ReceiveFormValues>({
-    resolver: zodResolver(receiveFormSchema),
+    resolver: zodResolver(receiveFormSchema) as Resolver<ReceiveFormValues>,
     defaultValues: { slipNumber: null, items: [] },
   });
 

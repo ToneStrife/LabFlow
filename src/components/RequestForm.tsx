@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { useForm, useFieldArray } from "react-hook-form";
+import { type Resolver, useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,8 @@ const itemSchema = z.object({
     z.number().min(1, { message: "La cantidad debe ser al menos 1." })
   ),
   unitPrice: z.preprocess(
-    (val) => (val === "" ? undefined : Number(val)),
+    // El precio es opcional: vacío llega como "", undefined o null según el origen.
+    (val) => (val === "" || val === undefined || val === null ? undefined : Number(val)),
     z.number().min(0, { message: "El precio unitario no puede ser negativo." }).optional().nullable()
   ),
   format: z.string().optional().nullable(),
@@ -246,7 +247,7 @@ const RequestForm: React.FC = () => {
   };
 
   const form = useForm<RequestFormValues>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(formSchema) as Resolver<RequestFormValues>,
     defaultValues: {
       vendorId: "",
       requesterId: session?.user?.id || "",
@@ -413,6 +414,17 @@ const RequestForm: React.FC = () => {
     navigate(`/requests/${newRequest.id}`);
   };
   
+  // Los errores pueden quedar fuera de pantalla (el botón es fijo abajo y los
+  // desplegables no reciben el foco), así que se avisa siempre.
+  const onInvalid = () => {
+    showError("Revisa el formulario: hay campos obligatorios sin rellenar o con errores.");
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector('form [aria-invalid="true"]')
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
   const mapParsedToFormItems = (items: ParsedQuoteItem[]): RequestFormValues["items"] =>
     items.map((item) => ({
       productName: item.productName,
@@ -501,7 +513,7 @@ const RequestForm: React.FC = () => {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+      <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-5">
         <SeccionFormulario titulo="Datos de la solicitud" icono={ClipboardList}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField

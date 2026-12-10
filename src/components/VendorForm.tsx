@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ const VendorForm: React.FC<VendorFormProps> = ({
   showScope = true,
 }) => {
   const form = useForm<VendorFormValues>({
-    resolver: zodResolver(vendorFormSchema),
+    resolver: zodResolver(vendorFormSchema) as Resolver<VendorFormValues>,
     defaultValues: initialData
       ? {
           ...initialData,

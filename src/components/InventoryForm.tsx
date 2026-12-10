@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({ initialData, onSubmit, on
   const { sedeActiva } = useSedeActiva();
   const { sedes } = useLabsCatalog();
   const form = useForm<InventoryFormValues>({
-    resolver: zodResolver(inventoryFormSchema),
+    resolver: zodResolver(inventoryFormSchema) as Resolver<InventoryFormValues>,
     defaultValues: initialData ? {
       product_name: initialData.product_name,
       catalog_number: initialData.catalog_number,

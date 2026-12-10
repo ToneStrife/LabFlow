@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ const ExpenditureForm: React.FC<ExpenditureFormProps> = ({ initialData, onSubmit
   const { data: requests, isLoading: isLoadingRequests } = useRequests();
 
   const form = useForm<ExpenditureFormValues>({
-    resolver: zodResolver(expenditureFormSchema),
+    resolver: zodResolver(expenditureFormSchema) as Resolver<ExpenditureFormValues>,
     defaultValues: initialData ? {
       project_id: initialData.project_id,
       amount: initialData.amount,
