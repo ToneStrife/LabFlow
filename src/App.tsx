@@ -20,6 +20,7 @@ import { LabsCatalogProvider } from "./components/LabsCatalogProvider";
 import { LabHostProvider, useLabHost } from "./components/LabHostProvider";
 import LabAccessGate from "./components/LabAccessGate";
 import SedeThemeEffect from "./components/SedeThemeEffect";
+import NewVersionNotice from "./components/NewVersionNotice";
 
 // Estas paginas arrastran las librerias pesadas (graficas, editor de texto
 // enriquecido, tablas de administracion). Cargarlas solo cuando se visitan
@@ -194,6 +195,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <NewVersionNotice />
       <LabHostProvider>
       <HashRouter future={{ v7_relativeSplatPath: true }}>
         <SessionContextProvider>
