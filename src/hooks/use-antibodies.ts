@@ -104,6 +104,51 @@ export const resolveOrCreateFluorochrome = async (name: string): Promise<string>
   return (data as { id: string }).id;
 };
 
+/** Id del fluorocromo con ese nombre o alias, o null si no está en el catálogo. */
+export const findFluorochromeId = async (name: string): Promise<string | null> => {
+  const { data, error } = await supabase.rpc("ab_fluorochrome_id", { p: name });
+  if (error) fail(error);
+  return (data as string | null) ?? null;
+};
+
+export interface AddFluorochromeInput {
+  name: string;
+  /** Detector de pico en el citómetro; null si aún no se sabe. */
+  detector: string | null;
+  cytometerId?: string;
+}
+
+/**
+ * Alta de un fluorocromo desde el editor de paneles (uno pedido que aún no está
+ * en el inventario). Queda sin verificar y sin firma espectral; si ya existía
+ * (por nombre o alias) se reutiliza y no se le cambia el detector.
+ */
+export const useAddFluorochrome = () => {
+  const qc = useQueryClient();
+  return useMutation<string, Error, AddFluorochromeInput>({
+    mutationFn: async ({ name, detector, cytometerId = DEFAULT_CYTOMETER_ID }) => {
+      const id = await resolveOrCreateFluorochrome(name);
+      if (detector) {
+        const { error } = await supabase
+          .from("detector_fluorochromes")
+          .upsert(
+            { cytometer_id: cytometerId, fluorochrome_id: id, detector, verified: false, show_in_sheet: true },
+            { onConflict: "cytometer_id,fluorochrome_id", ignoreDuplicates: true },
+          );
+        if (error) fail(error);
+      }
+      // Se espera a la recarga para que el panel ya conozca el nombre y el detector.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["fluorochromes"] }),
+        qc.invalidateQueries({ queryKey: ["detector_fluorochromes"] }),
+      ]);
+      return id;
+    },
+    onSuccess: (_id, { name }) => toast.success(`${name.trim()} añadido al catálogo de fluorocromos.`),
+    onError: (e) => toast.error("No se pudo añadir el fluorocromo.", { description: e.message }),
+  });
+};
+
 const useInvalidate = () => {
   const qc = useQueryClient();
   return (...keys: string[]) => keys.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));

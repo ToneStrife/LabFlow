@@ -19,10 +19,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSedeActiva } from "@/components/SedeContextProvider";
 import { useSession } from "@/components/SessionContextProvider";
 import {
+  findFluorochromeId,
   useAbLastPrices,
   useAbMarkerAliases,
   useAbProducts,
   useAbVials,
+  useAddFluorochrome,
   useDetectorFluorochromes,
   useFluorochromes,
 } from "@/hooks/use-antibodies";
@@ -138,6 +140,13 @@ const PanelEditor = () => {
   const [step, setStep] = React.useState<Step>("tags");
   const [inner, setInner] = React.useState<"matrix" | "similarity" | "spread" | "signatures">("matrix");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  // Fluorocromo escrito a mano que no está en el catálogo: se ofrece darlo de alta.
+  const [newFluor, setNewFluor] = React.useState<{ rowId: string; name: string; detector: string } | null>(null);
+  const addFluor = useAddFluorochrome();
+  // Cambia para volver a pintar el campo de fluorocromo con el valor real de la fila.
+  const [fluorInputReset, setFluorInputReset] = React.useState(0);
+  // Número de la última consulta al catálogo: las respuestas viejas se descartan.
+  const fluorLookupSeq = React.useRef(0);
 
   React.useEffect(() => {
     if (isNew && fromId) {
@@ -167,10 +176,16 @@ const PanelEditor = () => {
     setPanel((p) => (p ? { ...p, ...patch } : p));
     setDirty(true);
   };
-  const updateRow = (rowId: string, patch: Partial<PanelRow>) =>
-    panel && update({ rows: panel.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)) });
-  const updateReagent = (rid: string, patch: Partial<PanelReagent>) =>
-    panel && update({ reagents: panel.reagents.map((g) => (g.id === rid ? { ...g, ...patch } : g)) });
+  // Forma funcional: algunas llamadas llegan tras una consulta a la base de datos y
+  // no deben pisar lo que se haya editado mientras tanto.
+  const updateRow = (rowId: string, patch: Partial<PanelRow>) => {
+    setPanel((p) => (p ? { ...p, rows: p.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)) } : p));
+    setDirty(true);
+  };
+  const updateReagent = (rid: string, patch: Partial<PanelReagent>) => {
+    setPanel((p) => (p ? { ...p, reagents: p.reagents.map((g) => (g.id === rid ? { ...g, ...patch } : g)) } : p));
+    setDirty(true);
+  };
 
   // ------------------------------------------------------------ catálogos
   const productById = React.useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p])), [products.data]);
@@ -258,6 +273,59 @@ const PanelEditor = () => {
 
   // El detector lo dicta el fluorocromo: nunca se elige a mano.
   const detectorOf = (fluorId: string | null) => (fluorId && detectorByFluor.get(fluorId)?.detector) || null;
+  // Fluorocromo escrito a mano en la ficha: del catálogo (por nombre o alias) o,
+  // si no existe, se ofrece darlo de alta en vez de descartarlo sin avisar.
+  const resolveTypedFluor = async (r: PanelRow, typed: string) => {
+    const text = typed.trim();
+    // Ya se está ofreciendo el alta de este mismo nombre (p. ej. al pulsar «Añadir»): nada que resolver.
+    if (newFluor?.rowId === r.id && abNorm(newFluor.name) === abNorm(text)) return;
+    const closeOwnOffer = () => setNewFluor((n) => (n?.rowId === r.id ? null : n));
+    const showRowValue = () => setFluorInputReset((n) => n + 1);
+    const seq = ++fluorLookupSeq.current;
+    let fid = fluorByNorm.get(abNorm(text)) ?? null;
+    if (text && !fid) {
+      try {
+        fid = await findFluorochromeId(text);
+      } catch (e) {
+        if (seq !== fluorLookupSeq.current) return;
+        toast.error("No se pudo consultar el catálogo de fluorocromos.", { description: e instanceof Error ? e.message : undefined });
+        showRowValue();
+        return;
+      }
+      if (seq !== fluorLookupSeq.current) return;
+    }
+    if (text && !fid) {
+      if (canManage) setNewFluor({ rowId: r.id, name: text, detector: "" });
+      else {
+        toast.error(`«${text}» no está en el catálogo de fluorocromos.`);
+        showRowValue();
+      }
+      return;
+    }
+    closeOwnOffer();
+    if (fid !== r.fluorochrome_id) updateRow(r.id, { fluorochrome_id: fid, detector: detectorOf(fid) });
+    // Un alias del que ya tenía: se repinta con el nombre del catálogo.
+    else showRowValue();
+  };
+  const cancelNewFluor = () => {
+    setNewFluor(null);
+    setFluorInputReset((n) => n + 1);
+  };
+  const confirmNewFluor = (r: PanelRow) => {
+    if (!newFluor) return;
+    const { name, detector } = newFluor;
+    fluorLookupSeq.current++; // ninguna consulta pendiente debe reabrir el aviso
+    addFluor.mutate(
+      { name, detector: detector || null, cytometerId: panel.cytometer_id },
+      {
+        onSuccess: (fid) => {
+          // Si ya existía (alias) manda el detector que tuviera; si es nuevo, el elegido.
+          updateRow(r.id, { fluorochrome_id: fid, detector: detectorOf(fid) ?? (detector || null) });
+          setNewFluor((n) => (n?.rowId === r.id ? null : n));
+        },
+      },
+    );
+  };
   // Dilución propuesta: la del mismo tejido en otro panel guardado, o la de trabajo del producto.
   const dilutionFor = (p: AbProduct) =>
     suggestDilution(dilutions.data?.get(p.id) ?? [], panel.tissue ?? null, panel.id, p.working_dilution);
@@ -771,14 +839,46 @@ const PanelEditor = () => {
                             <Input
                               className="h-8"
                               list="panel-fluor-list"
-                              key={`${r.id}-${r.fluorochrome_id}`}
+                              key={`${r.id}-${r.fluorochrome_id}-${fluorInputReset}`}
                               defaultValue={(r.fluorochrome_id && fluorName.get(r.fluorochrome_id)) || ""}
                               placeholder="BV510, PE-Cy7…"
-                              onBlur={(e) => {
-                                const fid = fluorByNorm.get(abNorm(e.target.value)) ?? null;
-                                if (fid !== r.fluorochrome_id) updateRow(r.id, { fluorochrome_id: fid, detector: detectorOf(fid) });
+                              onChange={(e) => {
+                                // Si se corrige el nombre, el alta ofrecida ya no vale: se vuelve a comprobar al salir.
+                                if (newFluor?.rowId === r.id && abNorm(e.target.value) !== abNorm(newFluor.name)) setNewFluor(null);
                               }}
+                              onBlur={(e) => void resolveTypedFluor(r, e.target.value)}
                             />
+                            {newFluor?.rowId === r.id && (
+                              <div className="space-y-1.5 rounded-md border border-dashed bg-background p-2">
+                                <p className="text-xs">
+                                  «{newFluor.name}» no está en el catálogo. Elige su detector para añadirlo: quedará sin verificar y, al no
+                                  tener firma espectral, fuera de las matrices de similitud.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Select value={newFluor.detector || NONE} onValueChange={(v) => setNewFluor({ ...newFluor, detector: v === NONE ? "" : v })}>
+                                    <SelectTrigger className="h-8 w-44" aria-label="Detector del fluorocromo nuevo">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value={NONE}>Sin detector</SelectItem>
+                                      {detectorList.map((d) => (
+                                        <SelectItem key={d.detector} value={d.detector}>
+                                          {d.detector} · {d.laser_name}
+                                          {d.center_nm ? ` ${d.center_nm} nm` : ""}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <Button size="sm" className="h-8" disabled={addFluor.isPending} onClick={() => confirmNewFluor(r)}>
+                                    {addFluor.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Plus className="mr-1 h-3.5 w-3.5" />}
+                                    Añadir al catálogo
+                                  </Button>
+                                  <Button size="sm" variant="ghost" className="h-8" disabled={addFluor.isPending} onClick={cancelNewFluor}>
+                                    Cancelar
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
                         <p className="text-xs text-muted-foreground">
