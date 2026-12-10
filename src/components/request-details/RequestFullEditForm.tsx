@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -68,7 +68,7 @@ const RequestFullEditForm: React.FC<RequestFullEditFormProps> = ({
   }, [projects, request.project_codes]);
 
   const form = useForm<FullEditFormValues>({
-    resolver: zodResolver(fullEditSchema),
+    resolver: zodResolver(fullEditSchema) as Resolver<FullEditFormValues>,
     defaultValues: {
       vendorId: request.vendor_id || "",
       shippingAddressId: request.shipping_address_id || "",

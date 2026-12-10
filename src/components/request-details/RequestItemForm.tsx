@@ -1,5 +1,5 @@
 import React from "react";
-import { useForm } from "react-hook-form";
+import { type Resolver, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ interface RequestItemFormProps {
 
 const RequestItemForm: React.FC<RequestItemFormProps> = ({ initialData, onSubmit, onCancel, isSubmitting }) => {
   const form = useForm<ItemEditFormValues>({
-    resolver: zodResolver(itemEditSchema),
+    resolver: zodResolver(itemEditSchema) as Resolver<ItemEditFormValues>,
     defaultValues: {
       product_name: initialData.product_name,
       catalog_number: initialData.catalog_number,
