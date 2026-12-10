@@ -131,30 +131,112 @@ export const useDetectors = (cytometerId = DEFAULT_CYTOMETER_ID) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("cytometer_detectors")
-        .select("detector, laser_nm, laser_name, sort_order, center_nm")
+        .select("detector, laser_nm, laser_name, sort_order, center_nm, bandwidth_nm")
         .eq("cytometer_id", cytometerId)
         .order("sort_order");
       if (error) fail(error);
+      const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
       return ((data ?? []) as ExcelDetector[]).map((d) => ({
         ...d,
-        center_nm: d.center_nm === null || d.center_nm === undefined ? null : Number(d.center_nm),
+        center_nm: num(d.center_nm),
+        bandwidth_nm: num(d.bandwidth_nm),
       }));
     },
   });
 
+interface SpectrumRow {
+  fluorochrome_id: string;
+  signature: Signature;
+  source: string;
+}
+
+const SPECTRA_KEY = ["fluorochrome_spectra"];
+const SPECTRA_STALE_MS = 60 * 60_000;
+const fetchSpectra = async (): Promise<SpectrumRow[]> => {
+  const { data, error } = await supabase.from("fluorochrome_spectra").select("fluorochrome_id, signature, source");
+  if (error) fail(error);
+  return (data ?? []) as SpectrumRow[];
+};
+const signaturesById = (rows: SpectrumRow[]) => new Map(rows.map((s) => [s.fluorochrome_id, s.signature]));
+const sourcesById = (rows: SpectrumRow[]) => new Map(rows.map((s) => [s.fluorochrome_id, s.source]));
+
 /** Firmas espectrales: fluorochrome_id -> firma. */
 export const useSpectra = () =>
-  useQuery<Map<string, Signature>, Error>({
-    queryKey: ["fluorochrome_spectra"],
-    staleTime: 60 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("fluorochrome_spectra").select("fluorochrome_id, signature");
-      if (error) fail(error);
-      return new Map(
-        ((data ?? []) as { fluorochrome_id: string; signature: Signature }[]).map((s) => [s.fluorochrome_id, s.signature]),
-      );
-    },
+  useQuery<SpectrumRow[], Error, Map<string, Signature>>({
+    queryKey: SPECTRA_KEY,
+    staleTime: SPECTRA_STALE_MS,
+    queryFn: fetchSpectra,
+    select: signaturesById,
   });
+
+/** De dónde sale cada firma: fluorochrome_id -> fuente (Cytek, importada, estimada…). */
+export const useSpectraSources = () =>
+  useQuery<SpectrumRow[], Error, Map<string, string>>({
+    queryKey: SPECTRA_KEY,
+    staleTime: SPECTRA_STALE_MS,
+    queryFn: fetchSpectra,
+    select: sourcesById,
+  });
+
+export interface SaveSpectrumInput {
+  fluorochromeId: string;
+  signature: Signature;
+  excitationLasers: number[];
+  source: string;
+  /** Detector de pico: pasa a ser el del fluorocromo salvo que Cytek ya lo tuviera verificado. */
+  peakDetector: string | null;
+  cytometerId?: string;
+}
+
+/**
+ * Guarda (o sustituye) el perfil espectral de un fluorocromo y, si su detector
+ * no estaba verificado, lo mueve al de pico. Devuelve el detector con el que queda.
+ */
+export const useSaveSpectrum = () => {
+  const qc = useQueryClient();
+  return useMutation<string | null, Error, SaveSpectrumInput>({
+    mutationFn: async ({ fluorochromeId, signature, excitationLasers, source, peakDetector, cytometerId = DEFAULT_CYTOMETER_ID }) => {
+      const { error } = await supabase.from("fluorochrome_spectra").upsert(
+        {
+          fluorochrome_id: fluorochromeId,
+          signature,
+          excitation_lasers: excitationLasers,
+          source,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "fluorochrome_id" },
+      );
+      if (error) fail(error);
+
+      const { data: current, error: readErr } = await supabase
+        .from("detector_fluorochromes")
+        .select("detector, verified")
+        .eq("cytometer_id", cytometerId)
+        .eq("fluorochrome_id", fluorochromeId)
+        .maybeSingle();
+      if (readErr) fail(readErr);
+      let detector = (current?.detector as string | undefined) ?? null;
+      if (peakDetector && !current?.verified && detector !== peakDetector) {
+        const table = supabase.from("detector_fluorochromes");
+        // Si ya tenía fila solo cambia el detector: no se toca si sale o no en la hoja.
+        const { error: detErr } = current
+          ? await table.update({ detector: peakDetector }).eq("cytometer_id", cytometerId).eq("fluorochrome_id", fluorochromeId)
+          : await table.insert({ cytometer_id: cytometerId, fluorochrome_id: fluorochromeId, detector: peakDetector, verified: false, show_in_sheet: true });
+        if (detErr) fail(detErr);
+        detector = peakDetector;
+      }
+      return detector;
+    },
+    // También si falla a medias: la firma puede haberse guardado aunque el detector no.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: SPECTRA_KEY }),
+        qc.invalidateQueries({ queryKey: ["detector_fluorochromes"] }),
+      ]),
+    onSuccess: () => toast.success("Perfil espectral guardado."),
+    onError: (e) => toast.error("No se pudo guardar el perfil espectral.", { description: e.message }),
+  });
+};
 
 /** Diluciones ya usadas con cada anticuerpo en los paneles guardados: product_id -> usos. */
 export const useDilutionHistory = () =>

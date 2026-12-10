@@ -1,10 +1,11 @@
 import React from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, ArrowRight, Copy, CopyPlus, FileSpreadsheet, GitBranch, Highlighter, Loader2, Plus, Save, ShoppingCart, Trash2, X, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Copy, CopyPlus, FileSpreadsheet, GitBranch, Highlighter, Loader2, Plus, Save, ShoppingCart, Trash2, Upload, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import ErrorState from "@/components/ErrorState";
 import ReorderDialog from "@/components/ReorderDialog";
 import PanelMatrix from "@/components/panel/PanelMatrix";
+import ImportSpectrumDialog from "@/components/panel/ImportSpectrumDialog";
 import PanelSignatures from "@/components/panel/PanelSignatures";
 import PanelSpectrum, { type SpectrumSeries } from "@/components/panel/PanelSpectrum";
 import SimilarityMatrix from "@/components/panel/SimilarityMatrix";
@@ -29,7 +30,8 @@ import {
   useFluorochromes,
 } from "@/hooks/use-antibodies";
 import type { InventoryItem } from "@/hooks/use-inventory";
-import { useDetectors, useDilutionHistory, usePanel, useSavePanel, useSpectra } from "@/hooks/use-panels";
+import { useDetectors, useDilutionHistory, usePanel, useSavePanel, useSpectra, useSpectraSources } from "@/hooks/use-panels";
+import { isEstimatedSource } from "@/lib/spectrum-import";
 import { useCan } from "@/hooks/use-permissions";
 import { abLabel, abNorm, inSede, summarizeStock, type AbProduct, type AbVial } from "@/lib/antibodies";
 import {
@@ -128,6 +130,7 @@ const PanelEditor = () => {
   const detFluors = useDetectorFluorochromes();
   const detectors = useDetectors();
   const spectra = useSpectra();
+  const spectraSources = useSpectraSources();
   const aliases = useAbMarkerAliases();
   const prices = useAbLastPrices();
   const dilutions = useDilutionHistory();
@@ -143,6 +146,8 @@ const PanelEditor = () => {
   // Fluorocromo escrito a mano que no está en el catálogo: se ofrece darlo de alta.
   const [newFluor, setNewFluor] = React.useState<{ rowId: string; name: string; detector: string } | null>(null);
   const addFluor = useAddFluorochrome();
+  // Fluorocromo al que se le está importando el perfil espectral.
+  const [spectrumFor, setSpectrumFor] = React.useState<{ id: string; name: string } | null>(null);
   // Cambia para volver a pintar el campo de fluorocromo con el valor real de la fila.
   const [fluorInputReset, setFluorInputReset] = React.useState(0);
   // Número de la última consulta al catálogo: las respuestas viejas se descartan.
@@ -322,9 +327,16 @@ const PanelEditor = () => {
           // Si ya existía (alias) manda el detector que tuviera; si es nuevo, el elegido.
           updateRow(r.id, { fluorochrome_id: fid, detector: detectorOf(fid) ?? (detector || null) });
           setNewFluor((n) => (n?.rowId === r.id ? null : n));
+          // Recién dado de alta no tiene firma: se ofrece importarla en el momento.
+          if (!spectra.data?.has(fid)) setSpectrumFor({ id: fid, name });
         },
       },
     );
+  };
+  // Al importar un perfil, el detector pasa al de pico en todas las filas con ese fluorocromo.
+  const applySpectrumDetector = (fluorId: string, detector: string | null) => {
+    if (!detector) return;
+    panel.rows.filter((x) => x.fluorochrome_id === fluorId && x.detector !== detector).forEach((x) => updateRow(x.id, { detector }));
   };
   // Dilución propuesta: la del mismo tejido en otro panel guardado, o la de trabajo del producto.
   const dilutionFor = (p: AbProduct) =>
@@ -851,8 +863,8 @@ const PanelEditor = () => {
                             {newFluor?.rowId === r.id && (
                               <div className="space-y-1.5 rounded-md border border-dashed bg-background p-2">
                                 <p className="text-xs">
-                                  «{newFluor.name}» no está en el catálogo. Elige su detector para añadirlo: quedará sin verificar y, al no
-                                  tener firma espectral, fuera de las matrices de similitud.
+                                  «{newFluor.name}» no está en el catálogo. Elige su detector para añadirlo: quedará sin verificar. Después
+                                  podrás importar su perfil espectral para que entre en las matrices de similitud.
                                 </p>
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <Select value={newFluor.detector || NONE} onValueChange={(v) => setNewFluor({ ...newFluor, detector: v === NONE ? "" : v })}>
@@ -886,6 +898,34 @@ const PanelEditor = () => {
                           {df && !df.verified ? " (canal sin verificar con Cytek)" : ""}.
                           {p ? ` ${[p.vendor_name, p.catalog_number].filter(Boolean).join(" ") || "Sin referencia"}.` : ""}
                         </p>
+                        {(() => {
+                          const fid = r.fluorochrome_id;
+                          if (!fid || !spectraSources.data) return null;
+                          const source = spectraSources.data.get(fid) ?? null;
+                          const estimated = isEstimatedSource(source);
+                          if (source && !estimated && !canManage) return null;
+                          const status = !source
+                            ? "Sin perfil espectral: no entra en las matrices de similitud."
+                            : estimated
+                              ? "Perfil espectral estimado, no medido."
+                              : `Perfil espectral: ${source}.`;
+                          return (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                              <span>{status}</span>
+                              {canManage && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => setSpectrumFor({ id: fid, name: fluorName.get(fid) ?? "fluorocromo" })}
+                                >
+                                  <Upload className="mr-1 h-3.5 w-3.5" />
+                                  {source ? "Sustituir perfil" : "Importar perfil"}
+                                </Button>
+                              )}
+                            </div>
+                          );
+                        })()}
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-xs text-muted-foreground">Mix:</span>
                           {panel.mixes.map((m) => {
@@ -1430,6 +1470,15 @@ const PanelEditor = () => {
       </div>
 
       <ReorderDialog isOpen={reorderOpen} onOpenChange={setReorderOpen} items={reorderItems} />
+      <ImportSpectrumDialog
+        open={spectrumFor !== null}
+        onOpenChange={(o) => !o && setSpectrumFor(null)}
+        fluorochrome={spectrumFor}
+        detectors={detectorList}
+        cytometerId={panel.cytometer_id}
+        currentSource={(spectrumFor && spectraSources.data?.get(spectrumFor.id)) ?? null}
+        onSaved={(detector) => spectrumFor && applySpectrumDetector(spectrumFor.id, detector)}
+      />
     </div>
   );
 };

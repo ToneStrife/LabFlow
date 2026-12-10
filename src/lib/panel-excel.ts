@@ -21,6 +21,7 @@ import type { Detector, Panel, PanelCalc, PanelRow } from "./panel-calc";
 
 export interface ExcelDetector extends Detector {
   center_nm?: number | null;
+  bandwidth_nm?: number | null;
 }
 
 export interface ExcelProduct {
