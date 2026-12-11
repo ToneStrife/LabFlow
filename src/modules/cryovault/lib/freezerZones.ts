@@ -13,6 +13,7 @@ export async function assertFreezerZonesCanReduce(freezerId: string, newCount: n
   const { data: racks, error: racksErr } = await cvdb.from('racks')
     .select('id')
     .eq('freezer_id', freezerId)
+    .is('deleted_at', null)
     .gt('shelf_number', count);
   if (racksErr) throw racksErr;
   if (racks?.length) {
@@ -34,7 +35,8 @@ export async function syncFreezerZones(freezerId: string, zoneCount: number) {
 
   const { data: existing, error: selectError } = await cvdb.from('freezer_zones')
     .select('*')
-    .eq('freezer_id', freezerId);
+    .eq('freezer_id', freezerId)
+    .is('deleted_at', null);
   if (selectError) throw selectError;
 
   const maxExisting = (existing || []).reduce(
@@ -58,9 +60,11 @@ export async function syncFreezerZones(freezerId: string, zoneCount: number) {
     }
   }
 
+  // Baja lógica: las zonas quitadas van a la papelera, no se destruyen.
   const { error: deleteError } = await cvdb.from('freezer_zones')
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq('freezer_id', freezerId)
+    .is('deleted_at', null)
     .gt('zone_number', count);
   if (deleteError) throw deleteError;
 
@@ -74,6 +78,7 @@ export async function fetchFreezerZones(freezerId: string): Promise<FreezerZone[
   const { data, error } = await cvdb.from('freezer_zones')
     .select('*')
     .eq('freezer_id', freezerId)
+    .is('deleted_at', null)
     .order('sort_order', { ascending: true });
   if (error) throw error;
   return (data || []) as FreezerZone[];

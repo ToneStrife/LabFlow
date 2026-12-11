@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Snowflake, Package2, Search, BarChart3, Settings } from "lucide-react";
+import { LayoutDashboard, Snowflake, Package2, Search, BarChart3, Settings, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/modules/cryovault/auth";
 
@@ -16,12 +16,18 @@ const SECCIONES = [
   { to: "/cryovault/boxes", etiqueta: "Cajas", icono: Package2 },
   { to: "/cryovault/search", etiqueta: "Muestras", icono: Search },
   { to: "/cryovault/reports", etiqueta: "Informes", icono: BarChart3 },
+  { to: "/cryovault/trash", etiqueta: "Papelera", icono: Trash2, soloGestion: true },
   { to: "/cryovault/settings", etiqueta: "Ajustes", icono: Settings, soloAdmin: true },
 ] as const;
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const secciones = SECCIONES.filter((s) => !("soloAdmin" in s && s.soloAdmin) || user?.role === "admin");
+  const secciones = SECCIONES.filter((s) => {
+    if ("soloAdmin" in s && s.soloAdmin) return user?.role === "admin";
+    // La papelera es de quien puede restaurar algo: gestión de congeladores o de cajas y muestras.
+    if ("soloGestion" in s && s.soloGestion) return user?.role === "admin" || user?.role === "researcher";
+    return true;
+  });
 
   return (
     <div className="cryovault-modulo space-y-4">

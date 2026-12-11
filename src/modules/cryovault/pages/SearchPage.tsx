@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { restoreFromTrash } from '@/modules/cryovault/lib/trash';
 import { cvdb } from '@/modules/cryovault/db';
 import type { TablesUpdate } from '@/modules/cryovault/lib/db-types';
 import { useAuth } from '@/modules/cryovault/auth';
@@ -108,7 +109,7 @@ export function SearchPage() {
   const { data: freezers = [] } = useQuery({
     queryKey: ['freezers-search'],
     queryFn: async () => {
-      const { data, error } = await cvdb.from('freezers').select('id, name, temperature').order('name');
+      const { data, error } = await cvdb.from('freezers').select('id, name, temperature').is('deleted_at', null).order('name');
       if (error) throw error;
       return (data || []) as Pick<Freezer, 'id' | 'name' | 'temperature'>[];
     },
@@ -318,10 +319,10 @@ export function SearchPage() {
 
   const restoreMutation = useMutation({
     mutationFn: async (ids: string[]) => {
-      const { error } = await cvdb.from('samples')
-        .update({ deleted_at: null, deleted_by: null })
-        .in('id', ids);
-      if (error) throw error;
+      // Por el RPC: si la celda se ocupó mientras tanto, no se pisa (queda sin ubicar).
+      const avisos: string[] = [];
+      for (const id of ids) avisos.push(...(await restoreFromTrash('sample', id)));
+      if (avisos.length) alert(avisos.join(' '));
     },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['samples-search'] }); clearSelect(); },
   });

@@ -28,7 +28,7 @@ export function PlaceSampleDialog({ sample, open, onClose, onSuccess }: PlaceSam
   const { data: freezers = [] } = useQuery({
     queryKey: ['place-freezers', user?.laboratory],
     queryFn: async () => {
-      const { data, error: err } = await cvdb.from('freezers').select('id, name, temperature').order('name');
+      const { data, error: err } = await cvdb.from('freezers').select('id, name, temperature').is('deleted_at', null).order('name');
       if (err) throw err;
       return (data || []) as Pick<Freezer, 'id' | 'name' | 'temperature'>[];
     },

@@ -43,6 +43,8 @@ export interface Freezer {
   created_at: string;
   updated_at: string;
   created_by: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
 }
 
 export interface FreezerZone {
@@ -53,6 +55,8 @@ export interface FreezerZone {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
 }
 
 export interface RackZone {
@@ -63,6 +67,8 @@ export interface RackZone {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
 }
 
 export interface Rack {
@@ -79,6 +85,8 @@ export interface Rack {
   image_url: string | null;
   created_at: string;
   created_by: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
 }
 
 export interface Box {
