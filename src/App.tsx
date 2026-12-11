@@ -199,7 +199,7 @@ const App = () => (
       <Sonner />
       <NewVersionNotice />
       <LabHostProvider>
-      <HashRouter future={{ v7_relativeSplatPath: true }}>
+      <HashRouter>
         <SessionContextProvider>
           <SedeContextProvider>
             <SedeThemeEffect />
