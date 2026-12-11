@@ -1,9 +1,13 @@
 import React from "react";
-import { AlertTriangle, FileUp, Loader2, PackagePlus, Pencil, PlusCircle, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { AlertTriangle, Archive, FileUp, Loader2, PackagePlus, Pencil, PlusCircle, Search, ShoppingCart, Trash2 } from "lucide-react";
 import AntibodyCards from "@/components/antibodies/AntibodyCards";
 import ArrivalSuggestions from "@/components/antibodies/ArrivalSuggestions";
 import FlagBadge from "@/components/antibodies/FlagBadge";
-import VialCards from "@/components/antibodies/VialCards";
+import BoxesDialog from "@/components/antibodies/BoxesDialog";
+import { BoxLabel } from "@/components/antibodies/BoxSelect";
+import VialsDialog from "@/components/antibodies/VialsDialog";
+import { useAbBoxes } from "@/hooks/use-antibody-boxes";
+import { boxesForSede, findBoxByName, type AbBox } from "@/lib/antibody-boxes";
 import ImportAntibodiesDialog from "@/components/antibodies/ImportAntibodiesDialog";
 import ErrorState from "@/components/ErrorState";
 import ReorderDialog from "@/components/ReorderDialog";
@@ -18,7 +22,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import ListPagination from "@/components/ListPagination";
 import { useSedeActiva } from "@/components/SedeContextProvider";
-import ScanVialLabelButton from "@/components/antibodies/ScanVialLabelButton";
 import { useLabsCatalog } from "@/components/LabsCatalogProvider";
 import { formatEuros } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,6 +47,7 @@ import { KNOWN_SPECIES, parseSpeciesList } from "@/lib/antibody-import";
 import {
   AB_APPLICATIONS,
   abConjugate,
+  abNorm,
   abLabel,
   inSede,
   daysToExpiry,
@@ -133,6 +137,11 @@ const ProductDialog: React.FC<{
   const save = useSaveAbProduct();
   const { data: fluors } = useFluorochromes();
   const [d, setD] = React.useState<ProductDraft>(emptyDraft);
+  const allBoxes = useAbBoxes().data?.boxes;
+  const boxNames = React.useMemo(
+    () => [...new Set(boxesForSede(allBoxes ?? [], d.sede_id).map((b) => b.name))],
+    [allBoxes, d.sede_id],
+  );
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
 
@@ -240,7 +249,10 @@ const ProductDialog: React.FC<{
             <datalist id="ab-species-list">{KNOWN_SPECIES.map((s) => <option key={s} value={s} />)}</datalist>
           </Field>
           <Field label="Hecho en (huésped)"><Input value={d.host_species} onChange={set("host_species")} list="ab-species-list" placeholder="Ratón, Conejo…" /></Field>
-          <Field label="Caja"><Input value={d.box} onChange={set("box")} placeholder="Caja 3, Caja WB secundarios…" /></Field>
+          <Field label="Caja habitual">
+            <Input value={d.box} onChange={set("box")} list="ab-box-list" placeholder="Elige una caja o escribe su nombre" />
+            <datalist id="ab-box-list">{boxNames.map((n) => <option key={n} value={n} />)}</datalist>
+          </Field>
           <Field label="Sede">
             <Select value={d.sede_id ?? "__lab__"} onValueChange={(v) => setD((x) => ({ ...x, sede_id: v === "__lab__" ? null : v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -266,161 +278,6 @@ const ProductDialog: React.FC<{
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Guardar
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-// ------------------------------------------------------------------- viales
-const VialsDialog: React.FC<{
-  product: AbProduct | null;
-  vials: AbVial[];
-  onOpenChange: (o: boolean) => void;
-  canManage: boolean;
-}> = ({ product, vials, onOpenChange, canManage }) => {
-  const { sedeActiva } = useSedeActiva();
-  const saveVial = useSaveAbVial();
-  const delVial = useDeleteAbVial();
-  const [form, setForm] = React.useState({ lot: "", received_at: "", expires_at: "", location: "", status: "sealed" as VialStatus });
-  const today = new Date().toISOString().slice(0, 10);
-
-  React.useEffect(() => {
-    // La ubicación del vial empieza siendo la caja del anticuerpo
-    if (product) setForm({ lot: "", received_at: today, expires_at: "", location: product.box ?? "", status: "sealed" });
-  }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!product) return null;
-  const mine = vials.filter((v) => v.product_id === product.id);
-
-  const add = () =>
-    saveVial.mutate({
-      data: {
-        product_id: product.id,
-        sede_id: sedeActiva,
-        lot: form.lot.trim() || null,
-        received_at: form.received_at || null,
-        expires_at: form.expires_at || null,
-        location: form.location.trim() || null,
-        status: form.status,
-      },
-    });
-
-  const fillFromScan = ({ lot, expiresAt }: { lot: string | null; expiresAt: string | null }) =>
-    setForm((f) => ({ ...f, lot: lot ?? f.lot, expires_at: expiresAt ?? f.expires_at }));
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className={cn(mobileDialogClass, "sm:max-w-3xl")}>
-        <DialogHeader>
-          <DialogTitle>Viales · {abLabel(product)}</DialogTitle>
-          <DialogDescription>Lote, caducidad y estado de cada vial físico.</DialogDescription>
-        </DialogHeader>
-
-        <div className="sm:hidden">
-          <VialCards
-            vials={mine}
-            canManage={canManage}
-            onScan={(v, { lot, expiresAt }) =>
-              saveVial.mutate({ id: v.id, data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) } })
-            }
-            onStatus={(v, status) => saveVial.mutate({ id: v.id, data: { status } })}
-            onDelete={(v) => delVial.mutate(v.id)}
-          />
-        </div>
-
-        <div className="hidden overflow-x-auto rounded-md border sm:block">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Lote</TableHead><TableHead>Recibido</TableHead><TableHead>Caduca</TableHead>
-                <TableHead>Ubicación</TableHead><TableHead>Estado</TableHead><TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mine.length === 0 && (
-                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Sin viales registrados.</TableCell></TableRow>
-              )}
-              {mine.map((v) => {
-                const flag = vialFlag(v);
-                const dd = daysToExpiry(v.expires_at);
-                return (
-                  <TableRow key={v.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        {v.lot ?? "—"}
-                        {canManage && (
-                          <ScanVialLabelButton
-                            size="icon"
-                            label="Leer lote y caducidad de este vial"
-                            onRead={({ lot, expiresAt }) =>
-                              saveVial.mutate({
-                                id: v.id,
-                                data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) },
-                              })
-                            }
-                          />
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>{fecha(v.received_at)}</TableCell>
-                    <TableCell>
-                      {fecha(v.expires_at)}
-                      {dd !== null && dd < 0 && <span className="ml-1 text-xs text-destructive">caducado</span>}
-                    </TableCell>
-                    <TableCell>{v.location ?? "—"}</TableCell>
-                    <TableCell>
-                      {canManage ? (
-                        <Select value={v.status} onValueChange={(s) => saveVial.mutate({ id: v.id, data: { status: s as VialStatus } })}>
-                          <SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {(Object.keys(VIAL_STATUS_LABEL) as VialStatus[]).map((s) => (
-                              <SelectItem key={s} value={s}>{VIAL_STATUS_LABEL[s]}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        VIAL_STATUS_LABEL[v.status]
-                      )}
-                      {(flag === "caducado" || flag === "caduca_pronto") && <div className="mt-1"><FlagBadge flag={flag} /></div>}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {canManage && (
-                        <Button variant="ghost" size="icon" aria-label="Eliminar vial" onClick={() => delVial.mutate(v.id)}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-
-        {canManage && (
-          <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-5">
-            <p className="text-sm font-medium sm:hidden">Añadir un vial</p>
-            <div className="sm:hidden">
-              <ScanVialLabelButton size="block" label="Escanear la etiqueta del vial" onRead={fillFromScan} />
-            </div>
-            <Field label="Lote">
-              <div className="flex gap-1">
-                <Input value={form.lot} onChange={(e) => setForm({ ...form, lot: e.target.value })} />
-                <div className="hidden sm:block">
-                  <ScanVialLabelButton size="icon" label="Leer lote y caducidad del vial" onRead={fillFromScan} />
-                </div>
-              </div>
-            </Field>
-            <Field label="Recibido"><Input type="date" value={form.received_at} onChange={(e) => setForm({ ...form, received_at: e.target.value })} /></Field>
-            <Field label="Caducidad"><Input type="date" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} /></Field>
-            <Field label="Ubicación"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Nevera 2, caja 3" /></Field>
-            <div className="flex items-end">
-              <Button className="h-11 w-full sm:h-10" onClick={add} disabled={saveVial.isPending}>
-                <PackagePlus className="mr-2 h-4 w-4" />Añadir vial
-              </Button>
-            </div>
-          </div>
-        )}
       </DialogContent>
     </Dialog>
   );
@@ -458,6 +315,12 @@ const Antibodies = () => {
   const receivedLines = useReceivedLines(canManage);
   const { ignored, ignore, restoreAll } = useIgnoredArrivals();
   const registerVials = useRegisterArrivalVials();
+  const boxesQuery = useAbBoxes();
+  const boxes = React.useMemo(() => boxesQuery.data?.boxes ?? [], [boxesQuery.data]);
+  // Solo se vuelve al texto libre si la base de datos de verdad no tiene cajas;
+  // un fallo de red no cambia de modo.
+  const boxesAvailable = boxesQuery.data?.available ?? true;
+  const [boxesOpen, setBoxesOpen] = React.useState(false);
 
   const detectorByFluor = React.useMemo(
     () => new Map((detectors.data ?? []).map((d) => [d.fluorochrome_id, d.detector])),
@@ -486,19 +349,36 @@ const Antibodies = () => {
     [inScope],
   );
 
+  // Cajas en las que hay viales vivos de cada anticuerpo
+  const boxesByProduct = React.useMemo(() => {
+    const byId = new Map(boxes.map((b) => [b.id, b]));
+    const m = new Map<string, AbBox[]>();
+    vialsByProduct.forEach((list, productId) => {
+      const found = new Map<string, AbBox>();
+      for (const v of list) {
+        const b = v.box_id && v.status !== "empty" ? byId.get(v.box_id) : undefined;
+        if (b) found.set(b.id, b);
+      }
+      if (found.size) m.set(productId, [...found.values()]);
+    });
+    return m;
+  }, [boxes, vialsByProduct]);
+
   const rows = React.useMemo(() => {
     const ctx = { aliases: aliases.data ?? [], detectorByFluor };
+    const needle = abNorm(q);
     return inScope
       .map((p) => ({ p, stock: summarizeStock(vialsByProduct.get(p.id) ?? []) }))
       .filter(({ p, stock }) => {
         if (tab !== "all" && !(p.applications ?? []).includes(tab)) return false;
         if (species !== "all" && !(p.reactivity ?? []).includes(species)) return false;
-        if (!productMatches(p, q, ctx)) return false;
+        const inBox = !!needle && (boxesByProduct.get(p.id) ?? []).some((b) => abNorm(b.name).includes(needle));
+        if (!inBox && !productMatches(p, q, ctx)) return false;
         if (flagFilter === "all") return true;
         if (flagFilter === "avisos") return stock.flags.some((f) => f !== "ok" && f !== "sin_vial");
         return stock.flags.includes(flagFilter);
       });
-  }, [inScope, aliases.data, detectorByFluor, vialsByProduct, q, flagFilter, tab, species]);
+  }, [inScope, aliases.data, detectorByFluor, vialsByProduct, boxesByProduct, q, flagFilter, tab, species]);
 
   const pagination = useClientPagination(rows, { initialPageSize: 25, resetKey: `${q}|${flagFilter}|${tab}|${species}|${sedeActiva ?? "all"}` });
 
@@ -536,11 +416,19 @@ const Antibodies = () => {
     });
     setProductOpen(true);
   };
-  const registerFromArrival = (arrival: Arrival) =>
+  const registerFromArrival = (arrival: Arrival) => {
+    const n = arrival.line.quantity;
+    const que = arrival.product ? abLabel(arrival.product) : arrival.line.product_name;
+    if (!window.confirm(`¿Registrar ${n === 1 ? "1 vial" : `${n} viales`} de ${que}?`)) return;
     registerVials.mutate(
-      { arrival, sedeId: sedeActiva },
+      {
+        arrival,
+        sedeId: sedeActiva,
+        boxId: findBoxByName(boxesForSede(boxes, arrival.line.sede_id ?? sedeActiva), arrival.product?.box)?.id ?? null,
+      },
       { onSuccess: () => arrival.product && setVialsFor(arrival.product.id) },
     );
+  };
 
   const reorderItems: InventoryItem[] = (products.data ?? [])
     .filter((p) => selected.includes(p.id))
@@ -592,6 +480,11 @@ const Antibodies = () => {
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
+            {boxesAvailable && (
+              <Button variant="outline" onClick={() => setBoxesOpen(true)}>
+                <Archive className="mr-2 h-4 w-4" /> Cajas
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <FileUp className="mr-2 h-4 w-4" /> Importar Excel
             </Button>
@@ -637,8 +530,8 @@ const Antibodies = () => {
         })}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative w-full sm:max-w-md">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:w-auto sm:min-w-[16rem] sm:max-w-md sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-9 pl-9" value={q} onChange={(e) => setQ(e.target.value)}
             placeholder="Marcador, conjugado, clon, especie, caja, casa, referencia o detector…" />
@@ -667,19 +560,20 @@ const Antibodies = () => {
 
       {avisosCount > 0 && flagFilter === "all" && (
         <button type="button" onClick={() => setFlagFilter("avisos")}
-          className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          <AlertTriangle className="h-4 w-4" />
+          className="flex items-center gap-2 rounded-md border border-amber-300 text-left bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           {avisosCount} anticuerpo{avisosCount === 1 ? "" : "s"} con avisos (caducados, a punto de caducar, por acabarse o agotados).
         </button>
       )}
 
       <div className="overflow-x-auto rounded-md border bg-card">
-        <div className="md:hidden">
+        <div className="lg:hidden">
           <AntibodyCards
             rows={pagination.pageItems}
             emptyText={emptyText}
             canManage={canManage}
             showApplications={tab === "all"}
+            boxesOf={(p) => boxesByProduct.get(p.id) ?? []}
             detectorOf={(p) => (showDetector && p.fluorochrome_id ? detectorByFluor.get(p.fluorochrome_id) ?? null : null)}
             selected={selected}
             onToggle={toggleSelected}
@@ -688,7 +582,7 @@ const Antibodies = () => {
             onDelete={confirmDelete}
           />
         </div>
-        <Table className="hidden md:table">
+        <Table className="hidden lg:table">
           <TableHeader>
             <TableRow>
               <TableHead className="w-8" />
@@ -738,7 +632,15 @@ const Antibodies = () => {
                   {(p.reactivity ?? []).join(", ") || "—"}
                   {p.host_species && <div className="text-muted-foreground">hecho en {p.host_species.toLowerCase()}</div>}
                 </TableCell>
-                <TableCell>{p.box ?? "—"}</TableCell>
+                <TableCell>
+                  {(boxesByProduct.get(p.id) ?? []).length > 0 ? (
+                    <div className="flex flex-col gap-0.5">
+                      {(boxesByProduct.get(p.id) ?? []).map((b) => <BoxLabel key={b.id} box={b} />)}
+                    </div>
+                  ) : (
+                    p.box ?? "—"
+                  )}
+                </TableCell>
                 <TableCell className="text-xs">
                   {p.vendor_name ?? "—"}<div className="text-muted-foreground">{p.catalog_number}</div>
                 </TableCell>
@@ -803,7 +705,17 @@ const Antibodies = () => {
         sedeName={sedes.find((s) => s.id === sedeActiva)?.name ?? null}
         defaultApplication={tab === "all" ? "flow" : tab}
       />
-      <VialsDialog product={vialsProduct} vials={vials.data ?? []} onOpenChange={(o) => !o && setVialsFor(null)} canManage={canManage} />
+      {boxesOpen && (
+        <BoxesDialog
+          boxes={boxes}
+          vials={vials.data ?? []}
+          sedeId={sedeActiva}
+          sedeName={sedes.find((x) => x.id === sedeActiva)?.name ?? null}
+          canManage={canManage}
+          onOpenChange={(o) => !o && setBoxesOpen(false)}
+        />
+      )}
+      <VialsDialog product={vialsProduct} vials={vials.data ?? []} boxes={boxes} boxesAvailable={boxesAvailable} onOpenChange={(o) => !o && setVialsFor(null)} canManage={canManage} />
       <ReorderDialog isOpen={reorderOpen} onOpenChange={setReorderOpen} items={reorderItems} />
     </div>
   );

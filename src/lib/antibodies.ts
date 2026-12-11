@@ -72,6 +72,8 @@ export interface AbVial {
   expires_at: string | null;
   opened_at: string | null;
   location: string | null;
+  /** Caja en la que está el vial (lista de cajas de anticuerpos) */
+  box_id?: string | null;
   status: VialStatus;
   request_id: string | null;
   request_item_id: string | null;

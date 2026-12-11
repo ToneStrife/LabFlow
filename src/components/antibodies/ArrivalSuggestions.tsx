@@ -61,22 +61,22 @@ const ArrivalSuggestions = ({
         </p>
       )}
 
-      <ul className="mt-2 grid gap-2 lg:grid-cols-2">
+      <ul className="mt-2 grid grid-cols-1 gap-2 xl:grid-cols-2">
         {visible.map((a) => {
           const { line, product, guess } = a;
           const deduced = [guess.marker, guess.fluorochrome].filter(Boolean).join(" · ");
           return (
-            <li key={line.id} className="flex flex-col gap-2 rounded-md border bg-card p-2 sm:flex-row sm:items-start">
+            <li key={line.id} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-2 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="min-w-0 break-words text-sm font-medium sm:truncate" title={line.product_name}>
+                  <span className="min-w-0 break-words text-sm font-medium" title={line.product_name}>
                     {product ? abLabel(product) : line.product_name}
                   </span>
                   <Badge variant={product ? "secondary" : "outline"} className="shrink-0">
                     {product ? "Faltan los viales" : "Nuevo"}
                   </Badge>
                 </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
+                <div className="mt-0.5 break-words text-xs text-muted-foreground">
                   {[line.brand?.trim(), line.catalog_number, `${line.quantity} ud.`, `recibido el ${fecha(line.received_at)}`]
                     .filter(Boolean)
                     .join(" · ")}

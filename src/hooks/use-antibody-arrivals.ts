@@ -109,15 +109,16 @@ export const useIgnoredArrivals = () => {
  */
 export const useRegisterArrivalVials = () => {
   const qc = useQueryClient();
-  return useMutation<void, Error, { arrival: Arrival; sedeId: string | null }>({
-    mutationFn: async ({ arrival, sedeId }) => {
+  return useMutation<void, Error, { arrival: Arrival; sedeId: string | null; boxId?: string | null }>({
+    mutationFn: async ({ arrival, sedeId, boxId }) => {
       const { line, product } = arrival;
       if (!product) throw new Error("Primero hay que dar de alta el anticuerpo.");
       const vial = {
         product_id: product.id,
         sede_id: line.sede_id ?? sedeId,
         received_at: line.received_at.slice(0, 10),
-        location: product.box,
+        // Con cajas, el vial entra en la caja habitual del anticuerpo
+        ...(boxId ? { box_id: boxId } : { location: product.box }),
         status: "sealed",
         request_id: line.request_id,
         request_item_id: line.request_item_id,
@@ -133,9 +134,12 @@ export const useRegisterArrivalVials = () => {
       });
     },
     onError: (e) => toast.error("No se pudieron registrar los viales.", { description: e.message }),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["ab_vials"] });
-      qc.invalidateQueries({ queryKey: ["ab_products"] });
-    },
+    // Se espera a la recarga: mientras tanto el botón sigue bloqueado y un
+    // segundo toque no puede registrar los viales dos veces.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["ab_vials"] }),
+        qc.invalidateQueries({ queryKey: ["ab_products"] }),
+      ]),
   });
 };
