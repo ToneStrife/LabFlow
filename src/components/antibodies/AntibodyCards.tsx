@@ -1,9 +1,11 @@
 import React from "react";
 import { Pencil, Trash2 } from "lucide-react";
+import { BoxLabel } from "@/components/antibodies/BoxSelect";
 import FlagBadge from "@/components/antibodies/FlagBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import type { AbBox } from "@/lib/antibody-boxes";
 import {
   AB_APPLICATIONS,
   abConjugate,
@@ -24,6 +26,8 @@ interface Props {
   canManage: boolean;
   showApplications: boolean;
   detectorOf: (p: AbProduct) => string | null;
+  /** Cajas en las que hay viales de ese anticuerpo */
+  boxesOf: (p: AbProduct) => AbBox[];
   selected: string[];
   onToggle: (id: string, checked: boolean) => void;
   onVials: (p: AbProduct) => void;
@@ -33,7 +37,7 @@ interface Props {
 
 /** Lista de anticuerpos para pantallas estrechas: una tarjeta por anticuerpo. */
 const AntibodyCards: React.FC<Props> = ({
-  rows, emptyText, canManage, showApplications, detectorOf, selected, onToggle, onVials, onEdit, onDelete,
+  rows, emptyText, canManage, showApplications, detectorOf, boxesOf, selected, onToggle, onVials, onEdit, onDelete,
 }) => {
   if (rows.length === 0) {
     return <p className="px-3 py-8 text-center text-sm text-muted-foreground">{emptyText}</p>;
@@ -49,7 +53,8 @@ const AntibodyCards: React.FC<Props> = ({
           detector && `Detector ${detector}`,
           dilution && dilution !== "—" && `Dilución ${dilution}`,
         ].filter(Boolean);
-        const where = [p.box && `Caja ${p.box}`, [p.vendor_name, p.catalog_number].filter(Boolean).join(" ")].filter(Boolean);
+        const inBoxes = boxesOf(p);
+        const where = [!inBoxes.length && p.box && `Caja ${p.box}`, [p.vendor_name, p.catalog_number].filter(Boolean).join(" ")].filter(Boolean);
         return (
           <li key={p.id} className="flex gap-3 p-3">
             <Checkbox
@@ -73,6 +78,11 @@ const AntibodyCards: React.FC<Props> = ({
                 </div>
               )}
               {details.length > 0 && <p className="break-words text-xs text-muted-foreground">{details.join(" · ")}</p>}
+              {inBoxes.length > 0 && (
+                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                  {inBoxes.map((b) => <BoxLabel key={b.id} box={b} />)}
+                </p>
+              )}
               {where.length > 0 && <p className="break-words text-xs text-muted-foreground">{where.join(" · ")}</p>}
               <div className="flex flex-wrap gap-1">
                 {stock.flags.map((f) => <FlagBadge key={f} flag={f} />)}
