@@ -58,7 +58,7 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
 
   // Abre la cámara trasera. Devuelve false si el diálogo se cerró mientras tanto.
   const startCamera = React.useCallback(async () => {
-    if (streamRef.current) return;
+    if (!openRef.current || streamRef.current) return;
     setCameraError(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -108,6 +108,8 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
     setPhase("reading");
     try {
       const res = await parse.mutateAsync(files);
+      // Si se cerró el diálogo mientras se leía, no se aplica nada.
+      if (cancelRef.current) return;
       if (!res.lot && !res.expiresAt) {
         toast.warning("No se leyó el lote ni la caducidad. Prueba otra vez girando más despacio, o escríbelos a mano.");
         retry();
@@ -123,6 +125,7 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
       );
       close();
     } catch (err) {
+      if (cancelRef.current) return;
       toast.error("No se pudo leer la etiqueta.", {
         description: err instanceof Error ? err.message : undefined,
       });
@@ -173,7 +176,15 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
     e.target.value = "";
     if (!f) return;
     stopCamera();
-    await finish([await compressImageFile(f)]);
+    let image: File;
+    try {
+      image = await compressImageFile(f);
+    } catch (err) {
+      toast.error("No se pudo abrir la foto.", { description: err instanceof Error ? err.message : undefined });
+      retry();
+      return;
+    }
+    await finish([image]);
   };
 
   const busy = phase !== "idle";

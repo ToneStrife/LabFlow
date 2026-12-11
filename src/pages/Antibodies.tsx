@@ -305,6 +305,14 @@ const VialsDialog: React.FC<{
       },
     });
 
+  const scanIntoVial = (v: AbVial, { lot, expiresAt }: { lot: string | null; expiresAt: string | null }) => {
+    const leido = [lot && `lote ${lot}`, expiresAt && `caducidad ${fecha(expiresAt)}`].filter(Boolean).join(" y ");
+    if (!leido || !window.confirm(`¿Guardar en este vial ${leido}?`)) return;
+    saveVial.mutate({ id: v.id, data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) } });
+  };
+  const removeVial = (v: AbVial) => {
+    if (window.confirm(`¿Eliminar el vial${v.lot ? ` ${v.lot}` : ""} de ${abLabel(product)}?`)) delVial.mutate(v.id);
+  };
   const fillFromScan = ({ lot, expiresAt }: { lot: string | null; expiresAt: string | null }) =>
     setForm((f) => ({ ...f, lot: lot ?? f.lot, expires_at: expiresAt ?? f.expires_at }));
 
@@ -320,11 +328,9 @@ const VialsDialog: React.FC<{
           <VialCards
             vials={mine}
             canManage={canManage}
-            onScan={(v, { lot, expiresAt }) =>
-              saveVial.mutate({ id: v.id, data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) } })
-            }
+            onScan={scanIntoVial}
             onStatus={(v, status) => saveVial.mutate({ id: v.id, data: { status } })}
-            onDelete={(v) => delVial.mutate(v.id)}
+            onDelete={removeVial}
           />
         </div>
 
@@ -352,12 +358,7 @@ const VialsDialog: React.FC<{
                           <ScanVialLabelButton
                             size="icon"
                             label="Leer lote y caducidad de este vial"
-                            onRead={({ lot, expiresAt }) =>
-                              saveVial.mutate({
-                                id: v.id,
-                                data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) },
-                              })
-                            }
+                            onRead={(data) => scanIntoVial(v, data)}
                           />
                         )}
                       </div>
@@ -385,7 +386,7 @@ const VialsDialog: React.FC<{
                     </TableCell>
                     <TableCell className="text-right">
                       {canManage && (
-                        <Button variant="ghost" size="icon" aria-label="Eliminar vial" onClick={() => delVial.mutate(v.id)}>
+                        <Button variant="ghost" size="icon" aria-label="Eliminar vial" onClick={() => removeVial(v)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
@@ -398,7 +399,7 @@ const VialsDialog: React.FC<{
         </div>
 
         {canManage && (
-          <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-5">
+          <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2 md:grid-cols-5 [&>*]:min-w-0">
             <p className="text-sm font-medium sm:hidden">Añadir un vial</p>
             <div className="sm:hidden">
               <ScanVialLabelButton size="block" label="Escanear la etiqueta del vial" onRead={fillFromScan} />
@@ -536,11 +537,15 @@ const Antibodies = () => {
     });
     setProductOpen(true);
   };
-  const registerFromArrival = (arrival: Arrival) =>
+  const registerFromArrival = (arrival: Arrival) => {
+    const n = arrival.line.quantity;
+    const que = arrival.product ? abLabel(arrival.product) : arrival.line.product_name;
+    if (!window.confirm(`¿Registrar ${n === 1 ? "1 vial" : `${n} viales`} de ${que}?`)) return;
     registerVials.mutate(
       { arrival, sedeId: sedeActiva },
       { onSuccess: () => arrival.product && setVialsFor(arrival.product.id) },
     );
+  };
 
   const reorderItems: InventoryItem[] = (products.data ?? [])
     .filter((p) => selected.includes(p.id))
@@ -637,8 +642,8 @@ const Antibodies = () => {
         })}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative w-full sm:max-w-md">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:w-auto sm:min-w-[16rem] sm:max-w-md sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-9 pl-9" value={q} onChange={(e) => setQ(e.target.value)}
             placeholder="Marcador, conjugado, clon, especie, caja, casa, referencia o detector…" />
@@ -667,14 +672,14 @@ const Antibodies = () => {
 
       {avisosCount > 0 && flagFilter === "all" && (
         <button type="button" onClick={() => setFlagFilter("avisos")}
-          className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          <AlertTriangle className="h-4 w-4" />
+          className="flex items-center gap-2 rounded-md border border-amber-300 text-left bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           {avisosCount} anticuerpo{avisosCount === 1 ? "" : "s"} con avisos (caducados, a punto de caducar, por acabarse o agotados).
         </button>
       )}
 
       <div className="overflow-x-auto rounded-md border bg-card">
-        <div className="md:hidden">
+        <div className="lg:hidden">
           <AntibodyCards
             rows={pagination.pageItems}
             emptyText={emptyText}
@@ -688,7 +693,7 @@ const Antibodies = () => {
             onDelete={confirmDelete}
           />
         </div>
-        <Table className="hidden md:table">
+        <Table className="hidden lg:table">
           <TableHeader>
             <TableRow>
               <TableHead className="w-8" />

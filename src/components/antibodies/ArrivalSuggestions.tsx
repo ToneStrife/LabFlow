@@ -61,7 +61,7 @@ const ArrivalSuggestions = ({
         </p>
       )}
 
-      <ul className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
+      <ul className="mt-2 grid grid-cols-1 gap-2 xl:grid-cols-2">
         {visible.map((a) => {
           const { line, product, guess } = a;
           const deduced = [guess.marker, guess.fluorochrome].filter(Boolean).join(" · ");

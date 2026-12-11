@@ -41,7 +41,7 @@ const VialCards: React.FC<Props> = ({ vials, canManage, onScan, onStatus, onDele
             {canManage ? (
               <div className="flex items-center gap-2">
                 <Select value={v.status} onValueChange={(s) => onStatus(v, s as VialStatus)}>
-                  <SelectTrigger className="h-10 flex-1" aria-label="Estado del vial"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-10 flex-1" aria-label={`Estado del vial${v.lot ? ` ${v.lot}` : ""}`}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(VIAL_STATUS_LABEL) as VialStatus[]).map((s) => (
                       <SelectItem key={s} value={s}>{VIAL_STATUS_LABEL[s]}</SelectItem>
@@ -50,10 +50,10 @@ const VialCards: React.FC<Props> = ({ vials, canManage, onScan, onStatus, onDele
                 </Select>
                 <ScanVialLabelButton
                   size="icon"
-                  label="Leer lote y caducidad de este vial"
+                  label={`Leer lote y caducidad del vial${v.lot ? ` ${v.lot}` : ""}`}
                   onRead={(data) => onScan(v, data)}
                 />
-                <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="Eliminar vial" onClick={() => onDelete(v)}>
+                <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Eliminar vial${v.lot ? ` ${v.lot}` : ""}`} onClick={() => onDelete(v)}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>

@@ -133,9 +133,12 @@ export const useRegisterArrivalVials = () => {
       });
     },
     onError: (e) => toast.error("No se pudieron registrar los viales.", { description: e.message }),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["ab_vials"] });
-      qc.invalidateQueries({ queryKey: ["ab_products"] });
-    },
+    // Se espera a la recarga: mientras tanto el botón sigue bloqueado y un
+    // segundo toque no puede registrar los viales dos veces.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["ab_vials"] }),
+        qc.invalidateQueries({ queryKey: ["ab_products"] }),
+      ]),
   });
 };
