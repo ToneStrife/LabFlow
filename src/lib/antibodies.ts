@@ -246,3 +246,7 @@ export const parseDilution = (text: string): number | null | undefined => {
 };
 
 export const formatDilution = (n: number | null): string => (n ? `1:${n}` : "—");
+
+/** Fecha corta en español (o raya si no hay). */
+export const fecha = (d: string | null) =>
+  d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("es-ES") : "—";

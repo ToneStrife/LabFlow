@@ -1,6 +1,9 @@
 import React from "react";
 import { AlertTriangle, FileUp, Loader2, PackagePlus, Pencil, PlusCircle, Search, ShoppingCart, Trash2 } from "lucide-react";
+import AntibodyCards from "@/components/antibodies/AntibodyCards";
 import ArrivalSuggestions from "@/components/antibodies/ArrivalSuggestions";
+import FlagBadge from "@/components/antibodies/FlagBadge";
+import VialCards from "@/components/antibodies/VialCards";
 import ImportAntibodiesDialog from "@/components/antibodies/ImportAntibodiesDialog";
 import ErrorState from "@/components/ErrorState";
 import ReorderDialog from "@/components/ReorderDialog";
@@ -44,6 +47,7 @@ import {
   abLabel,
   inSede,
   daysToExpiry,
+  fecha,
   formatDilution,
   parseDilution,
   productMatches,
@@ -59,23 +63,6 @@ import {
 } from "@/lib/antibodies";
 import { mobileDialogClass, pageContainerClass, pageDescriptionClass, pageHeaderClass, pageTitleClass } from "@/lib/layout";
 import { cn } from "@/lib/utils";
-
-const FLAG_CLASS: Record<StockFlag, string> = {
-  sin_vial: "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  agotado: "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200",
-  caducado: "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200",
-  por_acabarse: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  caduca_pronto: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  ok: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-};
-
-const FlagBadge = ({ flag }: { flag: StockFlag }) => (
-  <Badge variant="outline" className={FLAG_CLASS[flag]}>
-    {STOCK_FLAG_LABEL[flag]}
-  </Badge>
-);
-
-const fecha = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("es-ES") : "—");
 
 // ---------------------------------------------------------------- producto
 interface ProductDraft {
@@ -318,6 +305,9 @@ const VialsDialog: React.FC<{
       },
     });
 
+  const fillFromScan = ({ lot, expiresAt }: { lot: string | null; expiresAt: string | null }) =>
+    setForm((f) => ({ ...f, lot: lot ?? f.lot, expires_at: expiresAt ?? f.expires_at }));
+
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className={cn(mobileDialogClass, "sm:max-w-3xl")}>
@@ -326,7 +316,19 @@ const VialsDialog: React.FC<{
           <DialogDescription>Lote, caducidad y estado de cada vial físico.</DialogDescription>
         </DialogHeader>
 
-        <div className="overflow-x-auto rounded-md border">
+        <div className="sm:hidden">
+          <VialCards
+            vials={mine}
+            canManage={canManage}
+            onScan={(v, { lot, expiresAt }) =>
+              saveVial.mutate({ id: v.id, data: { ...(lot ? { lot } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) } })
+            }
+            onStatus={(v, status) => saveVial.mutate({ id: v.id, data: { status } })}
+            onDelete={(v) => delVial.mutate(v.id)}
+          />
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-md border sm:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -397,23 +399,23 @@ const VialsDialog: React.FC<{
 
         {canManage && (
           <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-5">
+            <p className="text-sm font-medium sm:hidden">Añadir un vial</p>
+            <div className="sm:hidden">
+              <ScanVialLabelButton size="block" label="Escanear la etiqueta del vial" onRead={fillFromScan} />
+            </div>
             <Field label="Lote">
               <div className="flex gap-1">
                 <Input value={form.lot} onChange={(e) => setForm({ ...form, lot: e.target.value })} />
-                <ScanVialLabelButton
-                  size="icon"
-                  label="Leer lote y caducidad del vial"
-                  onRead={({ lot, expiresAt }) =>
-                    setForm((f) => ({ ...f, lot: lot ?? f.lot, expires_at: expiresAt ?? f.expires_at }))
-                  }
-                />
+                <div className="hidden sm:block">
+                  <ScanVialLabelButton size="icon" label="Leer lote y caducidad del vial" onRead={fillFromScan} />
+                </div>
               </div>
             </Field>
             <Field label="Recibido"><Input type="date" value={form.received_at} onChange={(e) => setForm({ ...form, received_at: e.target.value })} /></Field>
             <Field label="Caducidad"><Input type="date" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} /></Field>
             <Field label="Ubicación"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Nevera 2, caja 3" /></Field>
             <div className="flex items-end">
-              <Button className="w-full" onClick={add} disabled={saveVial.isPending}>
+              <Button className="h-11 w-full sm:h-10" onClick={add} disabled={saveVial.isPending}>
                 <PackagePlus className="mr-2 h-4 w-4" />Añadir vial
               </Button>
             </div>
@@ -569,6 +571,15 @@ const Antibodies = () => {
   const vialsProduct = (products.data ?? []).find((p) => p.id === vialsFor) ?? null;
   // El detector solo tiene sentido en citometría
   const showDetector = tab === "all" || tab === "flow";
+  const emptyText = inScope.length
+    ? "Ningún anticuerpo coincide."
+    : "Aún no hay anticuerpos en esta sede. Añade el primero o importa un Excel.";
+  const toggleSelected = (id: string, checked: boolean) =>
+    setSelected((s) => (checked ? [...s.filter((x) => x !== id), id] : s.filter((x) => x !== id)));
+  const editProduct = (p: AbProduct) => { setEditing(p); setProductOpen(true); };
+  const confirmDelete = (p: AbProduct) => {
+    if (window.confirm(`¿Eliminar ${abLabel(p)} y todos sus viales?`)) delProduct.mutate(p.id);
+  };
 
   return (
     <div className={pageContainerClass}>
@@ -663,7 +674,21 @@ const Antibodies = () => {
       )}
 
       <div className="overflow-x-auto rounded-md border bg-card">
-        <Table>
+        <div className="md:hidden">
+          <AntibodyCards
+            rows={pagination.pageItems}
+            emptyText={emptyText}
+            canManage={canManage}
+            showApplications={tab === "all"}
+            detectorOf={(p) => (showDetector && p.fluorochrome_id ? detectorByFluor.get(p.fluorochrome_id) ?? null : null)}
+            selected={selected}
+            onToggle={toggleSelected}
+            onVials={(p) => setVialsFor(p.id)}
+            onEdit={editProduct}
+            onDelete={confirmDelete}
+          />
+        </div>
+        <Table className="hidden md:table">
           <TableHeader>
             <TableRow>
               <TableHead className="w-8" />
@@ -684,14 +709,14 @@ const Antibodies = () => {
           <TableBody>
             {pagination.pageItems.length === 0 && (
               <TableRow><TableCell colSpan={13} className="py-8 text-center text-muted-foreground">
-                {inScope.length ? "Ningún anticuerpo coincide." : "Aún no hay anticuerpos en esta sede. Añade el primero o importa un Excel."}
+                {emptyText}
               </TableCell></TableRow>
             )}
             {pagination.pageItems.map(({ p, stock }) => (
               <TableRow key={p.id}>
                 <TableCell>
                   <Checkbox checked={selected.includes(p.id)}
-                    onCheckedChange={(c) => setSelected((s) => (c ? [...s, p.id] : s.filter((x) => x !== p.id)))}
+                    onCheckedChange={(c) => toggleSelected(p.id, c === true)}
                     aria-label={`Seleccionar ${abLabel(p)}`} />
                 </TableCell>
                 <TableCell className="font-medium">
@@ -736,11 +761,11 @@ const Antibodies = () => {
                   <Button variant="outline" size="sm" onClick={() => setVialsFor(p.id)}>Viales</Button>
                   {canManage && (
                     <>
-                      <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => { setEditing(p); setProductOpen(true); }}>
+                      <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => editProduct(p)}>
                         <Pencil className="h-4 w-4" />
                       </Button>
                       <Button variant="ghost" size="icon" aria-label="Eliminar"
-                        onClick={() => { if (window.confirm(`¿Eliminar ${abLabel(p)} y todos sus viales?`)) delProduct.mutate(p.id); }}>
+                        onClick={() => confirmDelete(p)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </>

@@ -66,7 +66,7 @@ const ArrivalSuggestions = ({
           const { line, product, guess } = a;
           const deduced = [guess.marker, guess.fluorochrome].filter(Boolean).join(" · ");
           return (
-            <li key={line.id} className="flex items-start gap-2 rounded-md border bg-card p-2">
+            <li key={line.id} className="flex flex-col gap-2 rounded-md border bg-card p-2 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="truncate text-sm font-medium" title={line.product_name}>

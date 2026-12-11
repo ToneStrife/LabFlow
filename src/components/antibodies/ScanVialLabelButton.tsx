@@ -10,6 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useParseVialLabel } from "@/hooks/use-parse-vial-label";
+import { mobileDialogClass } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import { compressImageFile } from "@/utils/image-file";
 
 interface Props {
@@ -17,7 +19,7 @@ interface Props {
   onRead: (data: { lot: string | null; expiresAt: string | null }) => void;
   disabled?: boolean;
   label?: string;
-  size?: "sm" | "icon";
+  size?: "sm" | "icon" | "block";
 }
 
 // El vial es curvo: la etiqueta no cabe entera en una foto. Se captura una ráfaga
@@ -38,6 +40,7 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
   const streamRef = React.useRef<MediaStream | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const cancelRef = React.useRef(false);
+  const openRef = React.useRef(false);
   const parse = useParseVialLabel();
 
   const stopCamera = React.useCallback(() => {
@@ -53,39 +56,53 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
     setOpen(false);
   }, [stopCamera]);
 
-  // Abre la cámara trasera al abrir el diálogo.
+  // Abre la cámara trasera. Devuelve false si el diálogo se cerró mientras tanto.
+  const startCamera = React.useCallback(async () => {
+    if (streamRef.current) return;
+    setCameraError(null);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Este navegador no permite usar la cámara aquí.");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      if (!openRef.current || streamRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => undefined);
+      }
+    } catch (err) {
+      setCameraError(
+        err instanceof DOMException && err.name === "NotAllowedError"
+          ? "No hay permiso para usar la cámara. Actívalo en el navegador o usa una foto."
+          : err instanceof Error ? err.message : "No se pudo abrir la cámara.",
+      );
+    }
+  }, []);
+
   React.useEffect(() => {
+    openRef.current = open;
     if (!open) return;
     cancelRef.current = false;
-    setCameraError(null);
-    let activo = true;
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error("Este navegador no permite usar la cámara aquí.");
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false,
-        });
-        if (!activo) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
-        }
-      } catch (err) {
-        setCameraError(err instanceof Error ? err.message : "No se pudo abrir la cámara.");
-      }
-    })();
+    void startCamera();
     return () => {
-      activo = false;
+      openRef.current = false;
       stopCamera();
     };
-  }, [open, stopCamera]);
+  }, [open, startCamera, stopCamera]);
+
+  // Tras un intento fallido la cámara está parada: se vuelve a abrir para reintentar.
+  const retry = () => {
+    setPhase("idle");
+    setTaken(0);
+    void startCamera();
+  };
 
   const finish = async (files: File[]) => {
     setPhase("reading");
@@ -93,7 +110,7 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
       const res = await parse.mutateAsync(files);
       if (!res.lot && !res.expiresAt) {
         toast.warning("No se leyó el lote ni la caducidad. Prueba otra vez girando más despacio, o escríbelos a mano.");
-        setPhase("idle");
+        retry();
         return;
       }
       onRead({ lot: res.lot, expiresAt: res.expiresAt });
@@ -109,7 +126,7 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
       toast.error("No se pudo leer la etiqueta.", {
         description: err instanceof Error ? err.message : undefined,
       });
-      setPhase("idle");
+      retry();
     }
   };
 
@@ -145,7 +162,7 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
     stopCamera();
     if (frames.length === 0) {
       toast.error("La cámara no dio imagen. Prueba otra vez.");
-      setPhase("idle");
+      retry();
       return;
     }
     await finish(frames);
@@ -166,33 +183,47 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
       <Button
         type="button"
         variant="outline"
-        size={size === "icon" ? "icon" : "sm"}
-        className={size === "icon" ? "h-8 w-8" : "h-9 shrink-0"}
+        size={size === "icon" ? "icon" : size === "block" ? "default" : "sm"}
+        className={size === "icon" ? "h-8 w-8 shrink-0" : size === "block" ? "h-11 w-full" : "h-9 shrink-0"}
         disabled={disabled}
         aria-label={label}
         title={label}
         onClick={() => setOpen(true)}
       >
-        <Camera className={size === "icon" ? "h-4 w-4" : "mr-1.5 h-3.5 w-3.5"} />
+        <Camera className={size === "icon" ? "h-4 w-4" : size === "block" ? "mr-2 h-4 w-4" : "mr-1.5 h-3.5 w-3.5"} />
         {size !== "icon" && label}
       </Button>
 
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className={cn(mobileDialogClass, "sm:max-w-lg")}>
           <DialogHeader>
             <DialogTitle>Escanear vial</DialogTitle>
             <DialogDescription>
-              Acerca la etiqueta a la cámara, pulsa «Empezar» y gira el vial despacio una vuelta entera.
+              Pon la etiqueta dentro del recuadro, pulsa «Empezar» y gira el vial despacio una vuelta entera.
             </DialogDescription>
           </DialogHeader>
 
           <div className="relative overflow-hidden rounded-md bg-black">
             {cameraError ? (
-              <div className="flex aspect-video items-center justify-center p-4 text-center text-sm text-white">
+              <div className="flex aspect-[4/5] max-h-[52dvh] w-full items-center justify-center p-4 text-center text-sm text-white sm:aspect-video sm:max-h-none">
                 {cameraError}
               </div>
             ) : (
-              <video ref={videoRef} playsInline muted className="aspect-video w-full object-cover" />
+              <>
+                {/* En el móvil, en vertical: el encuadre alto aprovecha la pantalla */}
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="aspect-[4/5] max-h-[52dvh] w-full object-cover sm:aspect-video sm:max-h-none"
+                />
+                {phase !== "reading" && (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-6 top-1/2 h-2/5 -translate-y-1/2 rounded-lg border-2 border-dashed border-white/70"
+                  />
+                )}
+              </>
             )}
             {phase === "recording" && (
               <div className="absolute inset-x-0 top-0 flex items-center justify-center gap-2 bg-red-600/90 py-1 text-xs font-medium text-white">
@@ -209,11 +240,11 @@ const ScanVialLabelButton: React.FC<Props> = ({ onRead, disabled, label = "Escan
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button type="button" className="flex-1" onClick={record} disabled={busy || !!cameraError}>
+            <Button type="button" className="h-12 flex-1 text-base sm:h-10 sm:text-sm" onClick={record} disabled={busy || !!cameraError}>
               <Camera className="mr-2 h-4 w-4" />
               Empezar
             </Button>
-            <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={busy}>
+            <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => fileRef.current?.click()} disabled={busy}>
               <ImageIcon className="mr-2 h-4 w-4" />
               Usar una foto
             </Button>
