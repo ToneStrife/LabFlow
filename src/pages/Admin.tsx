@@ -2,7 +2,7 @@ import React from "react";
 import ErrorState from "@/components/ErrorState";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Loader2, MapPin, DollarSign, Users, Briefcase, Shield, Mail, ScrollText, Bell, KeyRound, Server, FlaskConical, Copy } from "lucide-react";
+import { PlusCircle, Loader2, MapPin, DollarSign, Users, Briefcase, Shield, Mail, ScrollText, Bell, KeyRound, Server, FlaskConical, Copy, Trash2 } from "lucide-react";
 import LabsAdminSection from "@/components/LabsAdminSection";
 import { useLabs } from "@/hooks/use-labs";
 import { templateScopeLabel } from "@/lib/email-templates";
@@ -58,6 +58,7 @@ import {
 } from "@/hooks/use-addresses";
 
 import EmailLogs from "@/components/EmailLogs";
+import PapeleraSection from "@/components/PapeleraSection";
 
 import { useSendTestNotification } from "@/hooks/use-notifications";
 import NotificationSenderForm from "@/components/NotificationSenderForm";
@@ -353,6 +354,11 @@ const AdminPage = () => {
           {puedeVer("permissions") && (
           <TabsTrigger value="permissions" className="flex items-center gap-2 px-4 py-2">
             <KeyRound className="h-4 w-4" /> Permisos
+          </TabsTrigger>
+          )}
+          {puedeVer("papelera") && (
+          <TabsTrigger value="papelera" className="flex items-center gap-2 px-4 py-2">
+            <Trash2 className="h-4 w-4" /> Papelera
           </TabsTrigger>
           )}
         </TabsList>
@@ -655,6 +661,13 @@ const AdminPage = () => {
         {puedeVer("smtp-accounts") && (
         <TabsContent value="smtp-accounts" className="mt-6">
           <SmtpAccountsSection adminMode />
+        </TabsContent>
+        )}
+
+        {/* Papelera */}
+        {puedeVer("papelera") && (
+        <TabsContent value="papelera" className="mt-6">
+          <PapeleraSection />
         </TabsContent>
         )}
 
