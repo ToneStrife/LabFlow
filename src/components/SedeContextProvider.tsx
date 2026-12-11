@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useSession } from "@/components/SessionContextProvider";
-import { TODAS_LAS_SEDES, isValidSedeId } from "@/lib/sedes";
+import { TODAS_LAS_SEDES, getSedesCatalog, isValidSedeId } from "@/lib/sedes";
 import { gestionaPedidos } from "@/lib/permissions";
 
 const STORAGE_KEY = "labflow_sede_activa";
@@ -13,7 +13,23 @@ interface SedeContextType {
   sedeLista: boolean;
   /** Si el usuario puede elegir «Todas» */
   puedeVerTodas: boolean;
+  /**
+   * Corrige la sede activa cuando no pertenece al lab de esta subweb (por
+   * ejemplo, la sede por defecto del perfil es de otro lab).
+   */
+  ajustarAlCatalogo: (sedeIds: string[]) => void;
 }
+
+/** Sede de quien no puede ver «Todas» y no tiene una por defecto válida: la primera del lab. */
+const primeraSedeDelLab = (): string | null => getSedesCatalog()[0]?.id ?? null;
+
+const guardarSede = (sede: string | null) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, sede ?? TODAS_LAS_SEDES);
+  } catch {
+    /* localStorage no disponible */
+  }
+};
 
 const SedeContext = createContext<SedeContextType | undefined>(undefined);
 
@@ -54,7 +70,7 @@ export const SedeContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (stored === null && !puedeVerTodas && profile) {
         const fromProfile = isValidSedeId(profile.default_sede_id)
           ? profile.default_sede_id
-          : "cibm";
+          : primeraSedeDelLab();
         setSedeActivaState(fromProfile);
       } else {
         setSedeActivaState(stored);
@@ -68,7 +84,7 @@ export const SedeContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ? profile.default_sede_id
         : puedeVerTodas
           ? null
-          : "cibm";
+          : primeraSedeDelLab();
       setSedeActivaState(fromProfile);
       setSedeLista(true);
     }
@@ -78,13 +94,12 @@ export const SedeContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
   useEffect(() => {
     if (!sedeLista || !profile) return;
     if (!puedeVerTodas && sedeActiva === null) {
-      const fallback = isValidSedeId(profile.default_sede_id) ? profile.default_sede_id : "cibm";
+      const fallback = isValidSedeId(profile.default_sede_id)
+        ? profile.default_sede_id
+        : primeraSedeDelLab();
+      if (fallback === null) return;
       setSedeActivaState(fallback);
-      try {
-        localStorage.setItem(STORAGE_KEY, fallback);
-      } catch {
-        /* ignore */
-      }
+      guardarSede(fallback);
     }
   }, [puedeVerTodas, sedeActiva, sedeLista, profile]);
 
@@ -95,21 +110,37 @@ export const SedeContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
           ? null
           : isValidSedeId(profile?.default_sede_id)
             ? profile!.default_sede_id
-            : "cibm"
+            : primeraSedeDelLab()
         : isValidSedeId(sedeId)
           ? sedeId
           : null;
     setSedeActivaState(next);
     setSedeLista(true);
-    try {
-      localStorage.setItem(STORAGE_KEY, next ?? TODAS_LAS_SEDES);
-    } catch {
-      /* localStorage no disponible */
-    }
+    guardarSede(next);
   };
 
+  const ajustarAlCatalogo = useCallback(
+    (sedeIds: string[]) => {
+      if (!sedeLista || !profile || !sedeIds.length) return;
+      if (sedeActiva !== null && sedeIds.includes(sedeActiva)) return;
+      if (sedeActiva === null && puedeVerTodas) return;
+
+      const porDefecto = profile.default_sede_id;
+      const next =
+        porDefecto && sedeIds.includes(porDefecto)
+          ? porDefecto
+          : puedeVerTodas
+            ? null
+            : sedeIds[0] ?? null;
+      if (next === sedeActiva) return;
+      setSedeActivaState(next);
+      guardarSede(next);
+    },
+    [sedeActiva, sedeLista, profile, puedeVerTodas]
+  );
+
   return (
-    <SedeContext.Provider value={{ sedeActiva, setSedeActiva, sedeLista, puedeVerTodas }}>
+    <SedeContext.Provider value={{ sedeActiva, setSedeActiva, sedeLista, puedeVerTodas, ajustarAlCatalogo }}>
       {children}
     </SedeContext.Provider>
   );
