@@ -5,6 +5,7 @@ import type { Lab, LabMember } from "@/data/types";
 import { useSession } from "@/components/SessionContextProvider";
 import { isAdmin } from "@/lib/permissions";
 import { useLabHost } from "@/components/LabHostProvider";
+import { useSedeActiva } from "@/components/SedeContextProvider";
 
 interface LabsCatalogContextValue {
   labs: Lab[];
@@ -32,9 +33,14 @@ export const LabsCatalogProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return propias.map(sedeFromRecord);
   }, [sedeRows, labActivo]);
 
+  const { ajustarAlCatalogo } = useSedeActiva();
+
   useEffect(() => {
     setSedesCatalog(sedes);
-  }, [sedes]);
+    // Con el catálogo real cargado, la sede activa tiene que ser una de este lab:
+    // si no, los listados filtran por una sede ajena y aparecen vacíos.
+    if (!loadingSedes && sedeRows.length) ajustarAlCatalogo(sedes.map((sede) => sede.id));
+  }, [sedes, sedeRows.length, loadingSedes, ajustarAlCatalogo]);
 
   const value: LabsCatalogContextValue = {
     labs,
