@@ -58,6 +58,7 @@ const CvBoxes = React.lazy(() => import("./modules/cryovault/pages/BoxesPage").t
 const CvBoxDetail = React.lazy(() => import("./modules/cryovault/pages/BoxDetailPage").then((m) => ({ default: m.BoxDetailPage })));
 const CvSearch = React.lazy(() => import("./modules/cryovault/pages/SearchPage").then((m) => ({ default: m.SearchPage })));
 const CvReports = React.lazy(() => import("./modules/cryovault/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
+const CvTrash = React.lazy(() => import("./modules/cryovault/pages/TrashPage").then((m) => ({ default: m.TrashPage })));
 const CvSettings = React.lazy(() => import("./modules/cryovault/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 const queryClient = new QueryClient({
@@ -181,6 +182,7 @@ const AppRoutes = () => {
         <Route path="/cryovault/samples" element={<Navigate to="/cryovault/search" replace />} />
         <Route path="/cryovault/search" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvSearch /></PrivateRoute>} />
         <Route path="/cryovault/reports" element={<PrivateRoute requiredPermission="cryovault.view" feature="cryovault"><CvReports /></PrivateRoute>} />
+        <Route path="/cryovault/trash" element={<PrivateRoute requiredPermission="cryovault.manage" feature="cryovault"><CvTrash /></PrivateRoute>} />
         <Route path="/cryovault/settings" element={<PrivateRoute requiredPermission="cryovault.freezers" feature="cryovault"><CvSettings /></PrivateRoute>} />
         <Route path="*" element={<NotFound />} />
       </Routes>

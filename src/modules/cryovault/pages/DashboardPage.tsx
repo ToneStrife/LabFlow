@@ -61,7 +61,7 @@ export function DashboardPage() {
     queryKey: ['dashboard-stats'],
     queryFn: async () => {
       const [freezersRes, boxesRes, sampleData] = await Promise.all([
-        cvdb.from('freezers').select('id', { count: 'exact', head: true }),
+        cvdb.from('freezers').select('id', { count: 'exact', head: true }).is('deleted_at', null),
         cvdb.from('boxes').select('id', { count: 'exact', head: true }).is('deleted_at', null),
         fetchAllSamples<{ id: string; status: string; sample_type: string }>('id, status, sample_type'),
       ]);

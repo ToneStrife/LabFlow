@@ -32,6 +32,7 @@ const FUNCIONES = {
   checkout_box: "cv_checkout_box",
   return_box: "cv_return_box",
   log_operation: "cv_log_operation",
+  restore_trash: "cv_restore_trash",
 } as const;
 
 /** Cubo de archivos del módulo (imágenes de congeladores, racks y cajas). */
