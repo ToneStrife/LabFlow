@@ -121,7 +121,7 @@ export const SedeContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const ajustarAlCatalogo = useCallback(
     (sedeIds: string[]) => {
-      if (!sedeLista || !profile) return;
+      if (!sedeLista || !profile || !sedeIds.length) return;
       if (sedeActiva !== null && sedeIds.includes(sedeActiva)) return;
       if (sedeActiva === null && puedeVerTodas) return;
 
