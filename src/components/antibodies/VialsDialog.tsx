@@ -4,6 +4,7 @@ import BoxSelect from "@/components/antibodies/BoxSelect";
 import FlagBadge from "@/components/antibodies/FlagBadge";
 import ScanVialLabelButton from "@/components/antibodies/ScanVialLabelButton";
 import VialCards from "@/components/antibodies/VialCards";
+import VialInlineField from "@/components/antibodies/VialInlineField";
 import { useSedeActiva } from "@/components/SedeContextProvider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -95,16 +96,25 @@ const VialsDialog: React.FC<Props> = ({ product, vials, boxes, boxesAvailable, o
   const removeVial = (v: AbVial) => {
     if (window.confirm(`¿Eliminar el vial${v.lot ? ` ${v.lot}` : ""} de ${abLabel(product)}?`)) delVial.mutate(v.id);
   };
+  const editVial = (v: AbVial, data: { lot?: string | null; expires_at?: string | null }, revert: () => void) =>
+    // mutateAsync: el onError por llamada de mutate() solo vale para la última
+    void saveVial.mutateAsync({ id: v.id, data }).catch(revert);
   const moveVial = (v: AbVial, boxId: string | null) => saveVial.mutate({ id: v.id, data: { box_id: boxId } });
   const fillFromScan = ({ lot, expiresAt }: ScanData) =>
     setForm((f) => ({ ...f, lot: lot ?? f.lot, expires_at: expiresAt ?? f.expires_at }));
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className={cn(mobileDialogClass, "sm:max-w-3xl")}>
+      <DialogContent
+        className={cn(mobileDialogClass, "sm:max-w-3xl")}
+        // Escape sobre un lote o caducidad a medio cambiar deshace el cambio, no cierra
+        onEscapeKeyDown={(e) => {
+          if ((e.target as HTMLElement | null)?.closest?.("[data-vial-dirty]")) e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Viales · {abLabel(product)}</DialogTitle>
-          <DialogDescription>Lote, caducidad, caja y estado de cada vial físico.</DialogDescription>
+          <DialogDescription>Lote, caducidad, caja y estado de cada vial físico. El lote y la caducidad se corrigen escribiendo encima.</DialogDescription>
         </DialogHeader>
 
         <div className="sm:hidden">
@@ -115,6 +125,7 @@ const VialsDialog: React.FC<Props> = ({ product, vials, boxes, boxesAvailable, o
             boxesAvailable={boxesAvailable}
             sedeId={sedeActiva}
             onBox={moveVial}
+            onEdit={editVial}
             onScan={scanIntoVial}
             onStatus={(v, status) => saveVial.mutate({ id: v.id, data: { status } })}
             onDelete={removeVial}
@@ -140,7 +151,16 @@ const VialsDialog: React.FC<Props> = ({ product, vials, boxes, boxesAvailable, o
                   <TableRow key={v.id}>
                     <TableCell>
                       <div className="flex items-center gap-1">
-                        {v.lot ?? "—"}
+                        {canManage ? (
+                          <VialInlineField
+                            value={v.lot}
+                            onSave={(lot, revert) => editVial(v, { lot }, revert)}
+                            ariaLabel={`Lote del vial${v.lot ? ` ${v.lot}` : ""}`}
+                            className="h-8 w-24"
+                          />
+                        ) : (
+                          v.lot ?? "—"
+                        )}
                         {canManage && (
                           <ScanVialLabelButton
                             size="icon"
@@ -152,8 +172,18 @@ const VialsDialog: React.FC<Props> = ({ product, vials, boxes, boxesAvailable, o
                     </TableCell>
                     <TableCell>{fecha(v.received_at)}</TableCell>
                     <TableCell>
-                      {fecha(v.expires_at)}
-                      {dd !== null && dd < 0 && <span className="ml-1 text-xs text-destructive">caducado</span>}
+                      {canManage ? (
+                        <VialInlineField
+                          type="date"
+                          value={v.expires_at}
+                          onSave={(expires_at, revert) => editVial(v, { expires_at }, revert)}
+                          ariaLabel={`Caducidad del vial${v.lot ? ` ${v.lot}` : ""}`}
+                          className="h-8 w-36"
+                        />
+                      ) : (
+                        fecha(v.expires_at)
+                      )}
+                      {dd !== null && dd < 0 && <div className="mt-0.5 text-xs text-destructive">caducado</div>}
                     </TableCell>
                     <TableCell>
                       {boxesAvailable && canManage ? (

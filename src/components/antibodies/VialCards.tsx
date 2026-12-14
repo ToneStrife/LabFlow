@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import BoxSelect, { BoxLabel } from "@/components/antibodies/BoxSelect";
 import FlagBadge from "@/components/antibodies/FlagBadge";
 import ScanVialLabelButton from "@/components/antibodies/ScanVialLabelButton";
+import VialInlineField from "@/components/antibodies/VialInlineField";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AbBox } from "@/lib/antibody-boxes";
@@ -15,13 +16,15 @@ interface Props {
   boxesAvailable: boolean;
   sedeId: string | null;
   onBox: (v: AbVial, boxId: string | null) => void;
+  /** Corregir a mano el lote o la caducidad */
+  onEdit: (v: AbVial, data: { lot?: string | null; expires_at?: string | null }, revert: () => void) => void;
   onScan: (v: AbVial, data: { lot: string | null; expiresAt: string | null }) => void;
   onStatus: (v: AbVial, status: VialStatus) => void;
   onDelete: (v: AbVial) => void;
 }
 
 /** Viales de un anticuerpo para pantallas estrechas: una tarjeta por vial. */
-const VialCards: React.FC<Props> = ({ vials, canManage, boxes, boxesAvailable, sedeId, onBox, onScan, onStatus, onDelete }) => {
+const VialCards: React.FC<Props> = ({ vials, canManage, boxes, boxesAvailable, sedeId, onBox, onEdit, onScan, onStatus, onDelete }) => {
   if (vials.length === 0) {
     return <p className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">Sin viales registrados.</p>;
   }
@@ -36,17 +39,40 @@ const VialCards: React.FC<Props> = ({ vials, canManage, boxes, boxesAvailable, s
           <li key={v.id} className="space-y-2 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="break-words font-medium">Lote {v.lot ?? "—"}</p>
+                {!canManage && <p className="break-words font-medium">Lote {v.lot ?? "—"}</p>}
                 <p className="text-xs text-muted-foreground">
-                  Caduca {fecha(v.expires_at)}
-                  {dd !== null && dd < 0 && <span className="ml-1 text-destructive">caducado</span>}
-                  {" · "}Recibido {fecha(v.received_at)}
+                  {!canManage && <>Caduca {fecha(v.expires_at)}{" · "}</>}
+                  {dd !== null && dd < 0 && <span className="mr-1 text-destructive">Caducado ·</span>}
+                  Recibido {fecha(v.received_at)}
                 </p>
                 {!editBox && box && <p className="mt-0.5 text-xs"><BoxLabel box={box} /></p>}
                 {!box && v.location && <p className="break-words text-xs text-muted-foreground">{v.location}</p>}
               </div>
               {(flag === "caducado" || flag === "caduca_pronto") && <FlagBadge flag={flag} />}
             </div>
+            {canManage && (
+              <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  Lote
+                  <VialInlineField
+                    value={v.lot}
+                    onSave={(lot, revert) => onEdit(v, { lot }, revert)}
+                    ariaLabel={`Lote del vial${v.lot ? ` ${v.lot}` : ""}`}
+                    className="h-10 text-foreground"
+                  />
+                </label>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  Caducidad
+                  <VialInlineField
+                    type="date"
+                    value={v.expires_at}
+                    onSave={(expires_at, revert) => onEdit(v, { expires_at }, revert)}
+                    ariaLabel={`Caducidad del vial${v.lot ? ` ${v.lot}` : ""}`}
+                    className="h-10 text-foreground"
+                  />
+                </label>
+              </div>
+            )}
             {editBox && (
               <BoxSelect
                 boxes={boxes}
