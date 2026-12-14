@@ -16,6 +16,13 @@ import {
   type RequestEvent,
   type RequestEventType,
 } from "@/lib/activity";
+import { useTodosLosAlbaranes } from "@/hooks/use-documents";
+import {
+  DATOS_FILTRO_VACIOS,
+  agruparLlegadas,
+  datosFiltroDe,
+  type DatosFiltro,
+} from "@/lib/filtros-solicitud";
 
 export type { RequestEvent, RequestEventType };
 
@@ -26,6 +33,8 @@ export interface ActivityEvent extends RequestEvent {
   titulo: string;
   detalle: string | null;
   busqueda: string;
+  /** Datos de la solicitud para los filtros avanzados del Registro */
+  filtro: DatosFiltro;
 }
 
 const useRequestEventsRaw = () =>
@@ -48,6 +57,8 @@ export const useActivityEvents = () => {
   const { data: profiles } = useAllProfiles();
   const { data: shippingAddresses, isLoading: cargandoDir } = useShippingAddresses();
   const { sedeActiva } = useSedeActiva();
+  // Las fechas de llegada salen de los albaranes; si fallan, solo ese filtro se queda sin datos
+  const { data: albaranes, isLoading: cargandoAlbaranes } = useTodosLosAlbaranes();
 
   const actividad = React.useMemo<ActivityEvent[]>(() => {
     if (!events || !requests) return [];
@@ -58,6 +69,8 @@ export const useActivityEvents = () => {
     const porId = new Map(requests.map((r) => [r.id, r]));
     const nombreProveedor = (vendorId: string | undefined) =>
       vendors?.find((v) => v.id === vendorId)?.name ?? "Sin proveedor";
+    const perfilPorId = new Map((profiles ?? []).map((p) => [p.id, p]));
+    const llegadas = agruparLlegadas(albaranes);
 
     return events
       .filter((e) => porSede.has(e.request_id))
@@ -82,6 +95,14 @@ export const useActivityEvents = () => {
           actorName: actorName === "N/A" ? "" : actorName,
           titulo,
           detalle,
+          filtro: datosFiltroDe(
+            solicitud,
+            {
+              proveedor: vendorName,
+              solicitante: getFullName(perfilPorId.get(solicitud?.requester_id ?? "")),
+            },
+            llegadas.get(e.request_id)
+          ),
           busqueda: [
             requestNumber,
             vendorName,
@@ -99,11 +120,16 @@ export const useActivityEvents = () => {
             .toLowerCase(),
         };
       });
-  }, [events, requests, vendors, profiles, shippingAddresses, sedeActiva]);
+  }, [events, requests, vendors, profiles, shippingAddresses, sedeActiva, albaranes]);
 
   return {
     actividad,
-    isLoading: cargandoEventos || cargandoSolicitudes || cargandoProveedores || cargandoDir,
+    isLoading:
+      cargandoEventos ||
+      cargandoSolicitudes ||
+      cargandoProveedores ||
+      cargandoDir ||
+      cargandoAlbaranes,
     error,
   };
 };
@@ -127,6 +153,7 @@ export const useRequestActivity = (requestId: string | undefined) => {
           titulo: tituloEvento(e),
           detalle: detalleEvento(e),
           busqueda: "",
+          filtro: DATOS_FILTRO_VACIOS,
         };
       });
   }, [events, requestId, profiles]);

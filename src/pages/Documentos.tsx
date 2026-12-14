@@ -11,20 +11,10 @@ import {
   Loader2,
   ExternalLink,
   FileSearch,
-  SlidersHorizontal,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { pageContainerClass, pageTitleClass, pageDescriptionClass } from "@/lib/layout";
 import { generateSignedUrl } from "@/utils/supabase-storage";
@@ -38,6 +28,8 @@ import { useClientPagination } from "@/hooks/use-client-pagination";
 import ListPagination from "@/components/ListPagination";
 import { useSedeActiva } from "@/components/SedeContextProvider";
 import { getSedeLabel } from "@/lib/sedes";
+import { useFiltrosAvanzados } from "@/hooks/use-filtros-avanzados";
+import { BotonFiltros, PanelFiltros } from "@/components/FiltrosAvanzados";
 
 const ESTILO_TIPO: Record<TipoDocumento, { icono: LucideIcon; caja: string; texto: string }> = {
   cotizacion: {
@@ -69,38 +61,10 @@ const Documentos = () => {
   const { sedeActiva } = useSedeActiva();
   const [busqueda, setBusqueda] = React.useState("");
   const [tipo, setTipo] = React.useState<TipoDocumento | "todos">("todos");
-  const [proveedorId, setProveedorId] = React.useState("todos");
-  const [solicitanteId, setSolicitanteId] = React.useState("todos");
-  const [desde, setDesde] = React.useState("");
-  const [hasta, setHasta] = React.useState("");
-  const [panelAbierto, setPanelAbierto] = React.useState(false);
   const [abriendo, setAbriendo] = React.useState<string | null>(null);
-
-  /** Solo se ofrecen proveedores y personas que de verdad tienen documentos */
-  const opciones = React.useMemo(() => {
-    const prov = new Map<string, string>();
-    const sol = new Map<string, string>();
-    for (const d of documentos) {
-      if (d.vendorId) prov.set(d.vendorId, d.vendorName);
-      if (d.requesterId) sol.set(d.requesterId, d.requesterName);
-    }
-    const ordenar = (m: Map<string, string>) =>
-      [...m].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre));
-    return { proveedores: ordenar(prov), solicitantes: ordenar(sol) };
-  }, [documentos]);
-
-  const filtrosActivos =
-    (proveedorId !== "todos" ? 1 : 0) +
-    (solicitanteId !== "todos" ? 1 : 0) +
-    (desde ? 1 : 0) +
-    (hasta ? 1 : 0);
-
-  const limpiarFiltros = () => {
-    setProveedorId("todos");
-    setSolicitanteId("todos");
-    setDesde("");
-    setHasta("");
-  };
+  const datosFiltro = React.useMemo(() => documentos.map((d) => d.filtro), [documentos]);
+  const avanzados = useFiltrosAvanzados(datosFiltro);
+  const pasaAvanzados = avanzados.pasa;
 
   const abrir = async (doc: Documento) => {
     setAbriendo(doc.id);
@@ -118,18 +82,9 @@ const Documentos = () => {
 
   const filtrados = React.useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-    // Las fechas del navegador vienen como yyyy-mm-dd; el "hasta" incluye el día entero
-    const desdeMs = desde ? new Date(`${desde}T00:00:00`).getTime() : null;
-    const hastaMs = hasta ? new Date(`${hasta}T23:59:59`).getTime() : null;
-
     return documentos.filter((d) => {
       if (tipo !== "todos" && d.tipo !== tipo) return false;
-      if (proveedorId !== "todos" && d.vendorId !== proveedorId) return false;
-      if (solicitanteId !== "todos" && d.requesterId !== solicitanteId) return false;
-
-      const momento = new Date(d.fecha).getTime();
-      if (desdeMs !== null && momento < desdeMs) return false;
-      if (hastaMs !== null && momento > hastaMs) return false;
+      if (!pasaAvanzados(d.filtro, d.fecha)) return false;
 
       if (!texto) return true;
       const haystack = [
@@ -146,11 +101,11 @@ const Documentos = () => {
       // Varias palabras: todas deben aparecer (sirve para "marca catálogo").
       return texto.split(/\s+/).filter(Boolean).every((token) => haystack.includes(token));
     });
-  }, [documentos, busqueda, tipo, proveedorId, solicitanteId, desde, hasta]);
+  }, [documentos, busqueda, tipo, pasaAvanzados]);
 
   const pagination = useClientPagination(filtrados, {
     initialPageSize: 25,
-    resetKey: `${busqueda}|${tipo}|${proveedorId}|${solicitanteId}|${desde}|${hasta}`,
+    resetKey: `${busqueda}|${tipo}|${avanzados.clave}`,
   });
 
   return (
@@ -176,7 +131,8 @@ const Documentos = () => {
             className="h-11 pl-9"
           />
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5">
           {/* Los tipos sin ningún documento no se ofrecen: las facturas, por
               ejemplo, se registran solo con su número y nunca llevan archivo */}
           {(["todos", ...ORDEN_TIPOS] as const)
@@ -199,116 +155,14 @@ const Documentos = () => {
                 </span>
               </button>
             ))}
-
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-            {filtrosActivos > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs text-muted-foreground"
-                onClick={limpiarFiltros}
-              >
-                <X className="mr-1 h-3.5 w-3.5" /> Limpiar
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant={panelAbierto || filtrosActivos > 0 ? "secondary" : "outline"}
-              size="sm"
-              className="h-8"
-              onClick={() => setPanelAbierto((v) => !v)}
-            >
-              <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
-              Filtros
-              {filtrosActivos > 0 && (
-                <span className="ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] text-primary-foreground">
-                  {filtrosActivos}
-                </span>
-              )}
-            </Button>
           </div>
+          <BotonFiltros estado={avanzados} idBase="doc" />
         </div>
-
-        {panelAbierto && (
-          <div className="grid gap-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Proveedor
-              </Label>
-              <Select value={proveedorId} onValueChange={setProveedorId}>
-                <SelectTrigger className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">Todos</SelectItem>
-                  {opciones.proveedores.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Solicitante
-              </Label>
-              <Select value={solicitanteId} onValueChange={setSolicitanteId}>
-                <SelectTrigger className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">Todos</SelectItem>
-                  {opciones.solicitantes.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="doc-desde"
-                className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
-              >
-                Desde
-              </Label>
-              <Input
-                id="doc-desde"
-                type="date"
-                value={desde}
-                max={hasta || undefined}
-                onChange={(e) => setDesde(e.target.value)}
-                className="h-10"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="doc-hasta"
-                className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
-              >
-                Hasta
-              </Label>
-              <Input
-                id="doc-hasta"
-                type="date"
-                value={hasta}
-                min={desde || undefined}
-                onChange={(e) => setHasta(e.target.value)}
-                className="h-10"
-              />
-            </div>
-          </div>
-        )}
+        <PanelFiltros estado={avanzados} idBase="doc" etiquetaFechaPropia="Del documento" />
       </div>
 
       {!isLoading && !error && filtrados.length !== documentos.length && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground" aria-live="polite">
           {filtrados.length} de {documentos.length} documentos coinciden con los filtros
         </p>
       )}
@@ -327,7 +181,7 @@ const Documentos = () => {
           <p className="text-sm text-muted-foreground">
             {documentos.length === 0
               ? "Todavía no hay documentos adjuntos en ninguna solicitud."
-              : "Ningún documento coincide con la búsqueda."}
+              : "Ningún documento coincide con la búsqueda ni con los filtros."}
           </p>
         </div>
       ) : (
