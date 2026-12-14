@@ -19,6 +19,8 @@ import { useClientPagination } from "@/hooks/use-client-pagination";
 import ListPagination from "@/components/ListPagination";
 import ActivityEventRow from "@/components/ActivityEventRow";
 import type { RequestEventType } from "@/lib/activity";
+import { useFiltrosAvanzados } from "@/hooks/use-filtros-avanzados";
+import { BotonFiltros, PanelFiltros } from "@/components/FiltrosAvanzados";
 
 type FiltroTipo = "todos" | "packing_slip" | "status_changed" | "created" | "documentos" | "invoice";
 
@@ -48,19 +50,23 @@ const Historial = () => {
   const { actividad, isLoading, error } = useActivityEvents();
   const [busqueda, setBusqueda] = React.useState("");
   const [tipo, setTipo] = React.useState<FiltroTipo>("todos");
+  const datosFiltro = React.useMemo(() => actividad.map((e) => e.filtro), [actividad]);
+  const avanzados = useFiltrosAvanzados(datosFiltro);
+  const pasaAvanzados = avanzados.pasa;
 
   const filtrados = React.useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return actividad.filter((e) => {
       if (!coincideTipo(e.event_type, tipo)) return false;
+      if (!pasaAvanzados(e.filtro, e.created_at)) return false;
       if (!texto) return true;
       return e.busqueda.includes(texto);
     });
-  }, [actividad, busqueda, tipo]);
+  }, [actividad, busqueda, tipo, pasaAvanzados]);
 
   const pagination = useClientPagination(filtrados, {
     initialPageSize: 25,
-    resetKey: `${busqueda}|${tipo}`,
+    resetKey: `${busqueda}|${tipo}|${avanzados.clave}`,
   });
 
   const eventosPagina = pagination.pageItems;
@@ -103,7 +109,8 @@ const Historial = () => {
             className="h-9 pl-9"
           />
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5">
           {FILTROS.map((f) => {
             const Icono = f.icono;
             return (
@@ -126,8 +133,17 @@ const Historial = () => {
               </button>
             );
           })}
+          </div>
+          <BotonFiltros estado={avanzados} idBase="reg" />
         </div>
+        <PanelFiltros estado={avanzados} idBase="reg" etiquetaFechaPropia="Del evento" />
       </div>
+
+      {!isLoading && !error && filtrados.length !== actividad.length && (
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {filtrados.length} de {actividad.length} eventos coinciden con los filtros
+        </p>
+      )}
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
@@ -144,7 +160,7 @@ const Historial = () => {
           <p className="text-sm text-muted-foreground">
             {actividad.length === 0
               ? "Todavía no hay actividad registrada en esta sede."
-              : "Nada coincide con la búsqueda."}
+              : "Nada coincide con la búsqueda ni con los filtros."}
           </p>
         </div>
       ) : (

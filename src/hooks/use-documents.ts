@@ -9,6 +9,7 @@ import { useShippingAddresses } from "@/hooks/use-addresses";
 import { useSedeActiva } from "@/components/SedeContextProvider";
 import { filterRequestsBySede } from "@/lib/sedes";
 import { getFileNameFromPath } from "@/utils/email-attachments";
+import { agruparLlegadas, datosFiltroDe, type DatosFiltro } from "@/lib/filtros-solicitud";
 
 export type TipoDocumento = "cotizacion" | "orden" | "albaran" | "factura";
 
@@ -21,10 +22,8 @@ export interface Documento {
   referencia: string | null;
   requestId: string;
   requestNumber: string;
-  vendorId: string;
   vendorName: string;
   /** Quién abrió la solicitud a la que pertenece el documento */
-  requesterId: string;
   requesterName: string;
   fecha: string;
   nombreArchivo: string;
@@ -33,6 +32,8 @@ export interface Documento {
    * (p. ej. "pipeta" o un número de catálogo).
    */
   textoObjetos: string;
+  /** Datos de la solicitud para los filtros avanzados (proyecto, dirección, fechas…) */
+  filtro: DatosFiltro;
 }
 
 export const ETIQUETA_TIPO: Record<TipoDocumento, string> = {
@@ -43,9 +44,12 @@ export const ETIQUETA_TIPO: Record<TipoDocumento, string> = {
 };
 
 /** Todos los albaranes, de todas las solicitudes. Los hooks que había eran por solicitud. */
-const useTodosLosAlbaranes = () =>
+export const useTodosLosAlbaranes = () =>
   useQuery<PackingSlip[], Error>({
     queryKey: ["packingSlips", "todos"],
+    // Al recibir material solo se invalida la lista de esa solicitud; aquí se
+    // vuelve a pedir cada vez que se abre «Documentos» o «Registro».
+    refetchOnMount: "always",
     queryFn: async () => {
       const { data, error } = await supabase
         .from("packing_slips")
@@ -97,41 +101,38 @@ export const useDocumentos = () => {
     const idsSede = new Set(solicitudesDeSede.map((s) => s.id));
 
     const porId = new Map(solicitudes.map((s) => [s.id, s]));
-    const nombreProveedor = (vendorId: string) =>
-      proveedores?.find((p) => p.id === vendorId)?.name ?? "Sin proveedor";
-    const nombreSolicitante = (requesterId: string) =>
-      getFullName(perfiles?.find((p) => p.id === requesterId));
-    const referenciaSolicitud = (id: string) => {
-      const s = porId.get(id);
-      return s?.request_number || id.substring(0, 8);
-    };
+    const llegadas = agruparLlegadas(albaranes);
+    const proveedorPorId = new Map((proveedores ?? []).map((p) => [p.id, p.name]));
+    const perfilPorId = new Map((perfiles ?? []).map((p) => [p.id, p]));
 
-    const textoObjetosDe = (requestId: string) => {
-      const items = porId.get(requestId)?.items;
-      if (!items?.length) return "";
-      return items
-        .flatMap((item) => [
-          item.product_name,
-          item.catalog_number,
-          item.brand,
-        ])
-        .filter(Boolean)
-        .join(" ");
+    /** Lo que un documento hereda de su solicitud, exista esta todavía o no */
+    const comunesDe = (requestId: string) => {
+      const s = porId.get(requestId);
+      const filtro = datosFiltroDe(
+        s,
+        {
+          proveedor: proveedorPorId.get(s?.vendor_id ?? "") ?? "Sin proveedor",
+          solicitante: getFullName(perfilPorId.get(s?.requester_id ?? "")),
+        },
+        llegadas.get(requestId)
+      );
+      return {
+        requestId,
+        requestNumber: s?.request_number || requestId.substring(0, 8),
+        vendorName: filtro.vendorName,
+        requesterName: filtro.requesterName,
+        textoObjetos: (s?.items ?? [])
+          .flatMap((item) => [item.product_name, item.catalog_number, item.brand])
+          .filter(Boolean)
+          .join(" "),
+        filtro,
+      };
     };
 
     const lista: Documento[] = [];
 
     for (const s of solicitudesDeSede) {
-      const comunes = {
-        requestId: s.id,
-        requestNumber: s.request_number || s.id.substring(0, 8),
-        vendorId: s.vendor_id,
-        vendorName: nombreProveedor(s.vendor_id),
-        requesterId: s.requester_id,
-        requesterName: nombreSolicitante(s.requester_id),
-        fecha: s.created_at,
-        textoObjetos: textoObjetosDe(s.id),
-      };
+      const comunes = { ...comunesDe(s.id), fecha: s.created_at };
       if (s.quote_url) {
         lista.push({
           id: `cot-${s.id}`,
@@ -162,15 +163,9 @@ export const useDocumentos = () => {
         tipo: "albaran",
         ruta: a.slip_url,
         referencia: a.slip_number,
-        requestId: a.request_id,
-        requestNumber: referenciaSolicitud(a.request_id),
-        vendorId: porId.get(a.request_id)?.vendor_id ?? "",
-        vendorName: nombreProveedor(porId.get(a.request_id)?.vendor_id ?? ""),
-        requesterId: porId.get(a.request_id)?.requester_id ?? "",
-        requesterName: nombreSolicitante(porId.get(a.request_id)?.requester_id ?? ""),
         fecha: a.received_at,
         nombreArchivo: getFileNameFromPath(a.slip_url),
-        textoObjetos: textoObjetosDe(a.request_id),
+        ...comunesDe(a.request_id),
       });
     }
 
@@ -182,15 +177,9 @@ export const useDocumentos = () => {
         tipo: "factura",
         ruta: f.invoice_url,
         referencia: f.invoice_number,
-        requestId: f.request_id,
-        requestNumber: referenciaSolicitud(f.request_id),
-        vendorId: porId.get(f.request_id)?.vendor_id ?? "",
-        vendorName: nombreProveedor(porId.get(f.request_id)?.vendor_id ?? ""),
-        requesterId: porId.get(f.request_id)?.requester_id ?? "",
-        requesterName: nombreSolicitante(porId.get(f.request_id)?.requester_id ?? ""),
         fecha: f.invoiced_at,
         nombreArchivo: getFileNameFromPath(f.invoice_url),
-        textoObjetos: textoObjetosDe(f.request_id),
+        ...comunesDe(f.request_id),
       });
     }
 
