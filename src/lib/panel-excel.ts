@@ -138,7 +138,15 @@ export const addPanelSheet = (wb: Workbook, input: PanelExcelInput): Worksheet =
   const { panel, calc, fluorName, products } = input;
   const alternatives = input.onlyUsed ? new Map<string, string[]>() : input.alternatives;
   const detectors = [...input.detectors].sort((a, b) => a.sort_order - b.sort_order);
-  const mixes = calc.mixes.map((m) => m.mix);
+  // Un mix sin anticuerpos ni reactivos no se pinta (un panel solo de superficie no
+  // lleva columnas CXCRc ni INTRA). Si están todos vacíos, se dejan todos.
+  const inUse = calc.mixes.filter(
+    (ms) =>
+      panel.rows.some((r) => r.mix_ids.includes(ms.mix.id)) ||
+      panel.reagents.some((g) => (g.ul_per_sample[ms.mix.id] ?? 0) > 0),
+  );
+  const mixSummaries = inUse.length > 0 ? inUse : calc.mixes;
+  const mixes = mixSummaries.map((m) => m.mix);
   const M = mixes.length;
   const ws = wb.addWorksheet(sheetName([panel.name, panel.version].filter(Boolean).join(" ")));
 
@@ -453,7 +461,7 @@ export const addPanelSheet = (wb: Workbook, input: PanelExcelInput): Worksheet =
   sumLabel(rowBuffer, "Buffer a añadir", T, B, { bold: true, red: true });
   if (rowExcess) sumLabel(rowExcess, "Buffer de más, para que sobre mix", T, B);
 
-  calc.mixes.forEach((ms, i) => {
+  mixSummaries.forEach((ms, i) => {
     const head = sumValue(rowHead, i, T, B, { bold: true, fill: HEADER_FILL });
     head.value = ms.mix.label && ms.mix.label !== ms.mix.code ? `${ms.mix.code}\n${ms.mix.label}` : ms.mix.code;
     sumValue(rowVf, i, T, B, { fill: INPUT_FILL }).value = ms.mix.final_volume_ul;
