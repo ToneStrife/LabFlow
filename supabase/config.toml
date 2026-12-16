@@ -1,0 +1,7 @@
+# Solo fija lo que no puede depender de acordarse de una opción al desplegar.
+
+# El conector MCP responde él mismo a las peticiones sin token (401 con la
+# cabecera WWW-Authenticate que inicia el OAuth) y valida el token dentro.
+# Con la verificación de JWT de la puerta activada, Claude no podría conectarse.
+[functions.mcp]
+verify_jwt = false
