@@ -2,7 +2,8 @@
 
 Permite consultar LabFlow desde Claude (u otro cliente MCP) sin abrir la web:
 solicitudes y su fase, artículos por recibir, recibidos sin factura, proveedores
-y documentos. **Solo lectura.**
+y documentos. Además puede **registrar recepciones y facturas**; no borra ni
+corrige nada.
 
 ## Cómo funciona
 
@@ -32,6 +33,40 @@ y documentos. **Solo lectura.**
 | `listar_recibidos_sin_factura` | Artículos recibidos con unidades sin facturar |
 | `listar_proveedores` | Proveedores del lab con contacto, correos y marcas |
 | `obtener_enlace_documento` | Enlace de descarga de un documento, válido 5 minutos |
+
+### Acciones
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `registrar_recepcion` | Albarán con las unidades recibidas de una solicitud ya pedida. Usa la misma función de la base de datos que la web (`receive_items`): suma al inventario y, si ha llegado todo, deja la solicitud como recibida |
+| `registrar_factura` | Factura (número y unidades por artículo) sobre lo recibido y aún sin facturar |
+
+- **Quién puede.** Los mismos permisos que en la web (`reception.receive`); lo
+  decide la base de datos.
+- **Confirmación en dos pasos.** Sin `confirmar: true` no guardan nada: devuelven
+  el resumen (laboratorio, solicitud, artículos y cantidades) que monta el
+  servidor, y solo la segunda llamada registra. Así la persona ve dos pasos y un
+  texto colado en una nota no puede disparar el registro de una sola vez.
+  En Claude, además, cada persona elige si una herramienta se ejecuta sola o
+  pide permiso, y el administrador puede desactivar herramientas concretas.
+- **Sin archivos.** El conector no recibe PDF. La idea es que la persona adjunte
+  el albarán o la factura en el chat, el asistente lo lea y pase aquí el número
+  y las líneas. El archivo en sí se adjunta desde la web; hoy la web solo deja
+  adjuntarlo al crear la factura, así que las facturas registradas por el
+  conector quedan sin PDF.
+- **Anticuerpos.** La recepción no da de alta viales (lote y caducidad): la web
+  los propone después en «llegadas de anticuerpos».
+- **Sin sede, no.** Si ni la solicitud ni su dirección de envío tienen sede, la
+  recepción se rechaza y hay que hacerla en la web, que deja elegirla.
+- **Facturas, sin candado en la base de datos.** Igual que en la web, factura y
+  líneas son dos inserciones y nada impide en la base de datos facturar más de
+  lo recibido si dos registros coinciden a la vez. El conector lo comprueba
+  antes, pero lo que lo cerraría es una función SQL transaccional (como
+  `receive_items`) y un índice único por solicitud y número de factura.
+- **Rastro.** Cada registro deja una línea en los registros de la función con
+  usuario, solicitud y albarán o factura.
+- **Deshacer.** Borrar un albarán o una factura, o corregir cantidades, solo
+  desde la web.
 
 «Por recibir» y «sin facturar» se calculan con la misma regla que el panel de la
 web (`src/hooks/use-pending-items.ts`, `use-pending-invoices.ts`); la copia del
@@ -101,8 +136,8 @@ con la dirección de la función.
 
 ## Límites conocidos
 
-- **El token vale más que el conector.** El conector solo ofrece lecturas, pero
-  el token que recibe la aplicación es un token normal de la persona: quien lo
+- **El token vale más que el conector.** El conector solo ofrece consultas y dos
+  acciones, pero el token que recibe la aplicación es un token normal de la persona: quien lo
   tuviera podría llamar a la API de Supabase con todos sus permisos, también los
   de escritura. Lo guarda Anthropic, no el modelo. Para cerrarlo del todo habría
   que añadir políticas RLS restrictivas que nieguen las escrituras a los tokens

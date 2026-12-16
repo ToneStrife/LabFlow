@@ -18,6 +18,7 @@ import type {
   Solicitud,
 } from "./herramientas.ts";
 import type { CantidadPorArticulo } from "./pendientes.ts";
+import { ErrorDeHerramienta } from "./protocolo.ts";
 
 const BUCKET = "LabFlow";
 /** PostgREST devuelve como mucho 1000 filas por consulta; se pagina hasta el tope MAX_FILAS. */
@@ -30,12 +31,27 @@ const SELECT_SOLICITUD = `
   id, request_number, created_at, status, vendor_id, requester_id, notes,
   project_codes, po_number, quote_url, po_url,
   items:request_items (id, product_name, catalog_number, brand, quantity, unit_price, format, notes),
-  shipping_address:shipping_addresses (name, city)
+  sede_id,
+  shipping_address:shipping_addresses (name, city, sede_id)
 `;
 
 interface ErrorDeConsulta {
   message: string;
+  code?: string;
 }
+
+/** `raise exception` de una función de la base de datos: el mensaje está escrito para la persona. */
+const CODIGO_EXCEPCION_PROPIA = "P0001";
+/** La RLS no deja hacer la operación. */
+const CODIGO_SIN_PERMISO = "42501";
+
+/** Como `exigir`, pero los rechazos que la persona puede entender le llegan tal cual. */
+const exigirAccion = <T>(resultado: { data: T | null; error: ErrorDeConsulta | null }, que: string): T => {
+  const { error } = resultado;
+  if (error?.code === CODIGO_EXCEPCION_PROPIA) throw new ErrorDeHerramienta(error.message);
+  if (error?.code === CODIGO_SIN_PERMISO) throw new ErrorDeHerramienta(`${que}: tu cuenta no tiene permiso para hacerlo.`);
+  return exigir(resultado, que);
+};
 
 const exigir = <T>(resultado: { data: T | null; error: ErrorDeConsulta | null }, que: string): T => {
   if (resultado.error) throw new Error(`${que}: ${resultado.error.message}`);
@@ -71,6 +87,7 @@ const aSolicitud = (fila: Fila): Solicitud => {
     po_number: fila.po_number ?? null,
     quote_url: fila.quote_url ?? null,
     po_url: fila.po_url ?? null,
+    sede_id: fila.sede_id ?? direccion?.sede_id ?? null,
     direccion_envio: direccion ? [direccion.name, direccion.city].filter(Boolean).join(", ") : null,
     items: fila.items ?? null,
   };
@@ -110,7 +127,7 @@ export const laboratoriosDe = async (cliente: SupabaseClient): Promise<Laborator
   return filas.map((fila) => ({ id: fila.id, slug: fila.slug, nombre: fila.name }));
 };
 
-export const crearRepositorio = (cliente: SupabaseClient): Repositorio => {
+export const crearRepositorio = (cliente: SupabaseClient, usuarioId: string): Repositorio => {
   const solicitudes = async (estados?: readonly string[]): Promise<Solicitud[]> => {
     const filas = await leerTodo(() => {
       const consulta = cliente.from("requests").select(SELECT_SOLICITUD);
@@ -236,7 +253,61 @@ export const crearRepositorio = (cliente: SupabaseClient): Repositorio => {
     return data?.signedUrl ?? null;
   };
 
+  // La misma función que usa la web: albarán, líneas, inventario y estado en una transacción.
+  const recibir: Repositorio["recibir"] = async (solicitudId, numeroAlbaran, lineas) => {
+    const resultado = exigirAccion<Fila>(
+      await cliente.rpc("receive_items", {
+        p_request_id: solicitudId,
+        p_slip_number: numeroAlbaran ?? "",
+        p_slip_url: null,
+        p_sede_id: null,
+        p_items: lineas.map((linea) => ({
+          request_item_id: linea.request_item_id,
+          quantity_received: linea.cantidad,
+          storage_location: null,
+          antibody: null,
+        })),
+      }),
+      "No se pudo registrar la recepción"
+    );
+    console.info(`[mcp] Recepción registrada: usuario ${usuarioId}, solicitud ${solicitudId}, albarán ${resultado.id}`);
+    return { numero: resultado.slip_number, completa: resultado.completa === true };
+  };
+
+  // Como en la web, factura y líneas son dos inserciones; si fallan las líneas se retira la factura.
+  const facturar: Repositorio["facturar"] = async (solicitudId, numeroFactura, lineas) => {
+    const factura = exigirAccion<Fila>(
+      await cliente
+        .from("invoices")
+        .insert({ request_id: solicitudId, invoice_number: numeroFactura, invoiced_by: usuarioId, invoice_url: null })
+        .select("id, invoice_number")
+        .single(),
+      "No se pudo registrar la factura"
+    );
+    const lineasGuardadas = await cliente.from("invoiced_items").insert(
+      lineas.map((linea) => ({
+        invoice_id: factura.id,
+        request_item_id: linea.request_item_id,
+        quantity_invoiced: linea.cantidad,
+      }))
+    );
+    if (lineasGuardadas.error) {
+      const retirada = await cliente.from("invoices").delete().eq("id", factura.id);
+      if (retirada.error) {
+        console.error("[mcp] Factura sin líneas que no se pudo retirar:", factura.id, retirada.error.message);
+        throw new ErrorDeHerramienta(
+          `La factura «${factura.invoice_number}» se ha creado, pero sin artículos, y no se ha podido retirar. Bórrala desde la web antes de volver a intentarlo.`
+        );
+      }
+      exigirAccion({ data: null, error: lineasGuardadas.error }, "No se pudieron registrar los artículos de la factura");
+    }
+    console.info(`[mcp] Factura registrada: usuario ${usuarioId}, solicitud ${solicitudId}, factura ${factura.id}`);
+    return { numero: factura.invoice_number };
+  };
+
   return {
+    recibir,
+    facturar,
     solicitudes,
     solicitudPorId: (id) => unaSolicitud("id", id),
     solicitudPorNumero: (numero) => unaSolicitud("request_number", numero),

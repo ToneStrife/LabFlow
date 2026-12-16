@@ -5,6 +5,7 @@
 import { atenderCuerpo, atenderMensaje } from "../supabase/functions/mcp/protocolo.ts";
 import { calcularPorRecibir, calcularSinFactura, importeDe } from "../supabase/functions/mcp/pendientes.ts";
 import { HERRAMIENTAS, elegirLaboratorio } from "../supabase/functions/mcp/herramientas.ts";
+import { ACCIONES } from "../supabase/functions/mcp/acciones.ts";
 import { esDestinoDeConfianza, esRedireccionSegura, nombreDeAplicacion } from "../src/lib/oauth-consent.ts";
 
 let fallos = 0;
@@ -22,7 +23,7 @@ const articulo = (id, cantidad, precio = 10) => ({
 const solicitud = (id, status, items, extra = {}) => ({
   id, request_number: `S-${id}`, created_at: "2026-11-01T10:00:00Z", status, vendor_id: "prov-1",
   requester_id: "user-1", notes: null, project_codes: ["proy-1"], po_number: null, quote_url: null,
-  po_url: null, direccion_envio: "CIBM, Granada", items, ...extra,
+  po_url: null, direccion_envio: "CIBM, Granada", sede_id: "sede-1", items, ...extra,
 });
 
 const ID_PEDIDA = "11111111-1111-4111-8111-111111111111";
@@ -31,7 +32,7 @@ const SOLICITUDES = [
   solicitud(ID_PEDIDA, "Ordered", [articulo("a1", 5), articulo("a2", 2)], {
     request_number: "S-100", po_number: "PO-77", quote_url: "u1/s/quote/presu.pdf", po_url: "u1/s/po/orden.pdf",
   }),
-  solicitud("recib", "Received", [articulo("a3", 4)]),
+  solicitud("recib", "Received", [articulo("a3", 4)], { sede_id: null }),
 ];
 const RECIBIDOS = [
   { request_item_id: "a1", cantidad: 2 },
@@ -59,6 +60,9 @@ comprobar("importe: null si falta algún precio", importeDe([articulo("x", 2, nu
 const LAB_A = { id: "lab-a", slug: "farbioq", nombre: "FarBioQ" };
 const LAB_B = { id: "lab-b", slug: "cardio", nombre: "Cardio" };
 const firmados = [];
+const recepciones = [];
+const facturasNuevas = [];
+let facturasExistentes = [];
 const repositorio = () => ({
   solicitudes: async (estados) => SOLICITUDES.filter((s) => !estados || estados.includes(s.status)),
   solicitudPorId: async (id) => SOLICITUDES.find((s) => s.id === id) ?? null,
@@ -72,7 +76,9 @@ const repositorio = () => ({
   personas: async () => [{ id: "user-1", nombre: "Niceto" }],
   proyectos: async () => [{ id: "proy-1", nombre: "Proyecto Uno", codigo: "P1" }],
   albaranes: async () => [{ id: "alb1", slip_number: "ALB-9", received_at: "2026-11-05T09:00:00Z", slip_url: "u1/s/slip/albaran.pdf" }],
-  facturas: async () => [],
+  facturas: async () => facturasExistentes,
+  recibir: async (solicitudId, numero, lineas) => { recepciones.push([solicitudId, numero, lineas]); return { numero: numero ?? "SLIP-1", completa: false }; },
+  facturar: async (solicitudId, numero, lineas) => { facturasNuevas.push([solicitudId, numero, lineas]); return { numero }; },
   firmarArchivo: async (ruta, segundos) => { firmados.push([ruta, segundos]); return `https://firmado.test/${ruta}`; },
 });
 const contextoCon = (labs) => ({
@@ -82,7 +88,7 @@ const contextoCon = (labs) => ({
 });
 const OPCIONES = {
   info: { name: "labflow", title: "LabFlow", version: "0", instructions: "x" },
-  herramientas: HERRAMIENTAS,
+  herramientas: [...HERRAMIENTAS, ...ACCIONES],
 };
 let siguienteId = 1;
 const llamar = async (nombre, argumentos = {}, labs = [LAB_A]) => {
@@ -104,11 +110,12 @@ const inicioRaro = await atenderMensaje(OPCIONES, { jsonrpc: "2.0", id: 1, metho
 comprobar("initialize: propone la más reciente si no la conoce", inicioRaro.result.protocolVersion, "2025-11-25");
 
 const lista = await atenderMensaje(OPCIONES, { jsonrpc: "2.0", id: 2, method: "tools/list" }, contextoCon([LAB_A]));
-comprobar("tools/list: las ocho herramientas", lista.result.tools.map((t) => t.name), [
+comprobar("tools/list: ocho consultas y dos acciones", lista.result.tools.map((t) => t.name), [
   "listar_laboratorios", "resumen_panel", "listar_solicitudes", "ver_solicitud",
   "listar_articulos_por_recibir", "listar_recibidos_sin_factura", "listar_proveedores", "obtener_enlace_documento",
+  "registrar_recepcion", "registrar_factura",
 ]);
-comprobar("tools/list: todas marcadas como solo lectura", lista.result.tools.every((t) => t.annotations.readOnlyHint === true), true);
+comprobar("tools/list: ninguna se anuncia como destructiva", lista.result.tools.every((t) => t.annotations.destructiveHint === false), true);
 comprobar("tools/list: esquemas cerrados", lista.result.tools.every((t) => t.inputSchema.additionalProperties === false), true);
 
 comprobar("notificación: sin respuesta", await atenderMensaje(OPCIONES, { jsonrpc: "2.0", method: "notifications/initialized" }, contextoCon([LAB_A])), null);
@@ -169,6 +176,59 @@ comprobar("enlace de documento ajeno a la solicitud: error y no firma nada",
 comprobar("clave heredada de Object no pasa por parámetro", (await llamar("listar_solicitudes", { constructor: "x" })).esError, true);
 comprobar("lista de más de 5 mensajes: rechazada", (await atenderCuerpo(OPCIONES, Array(6).fill({ jsonrpc: "2.0", id: 1, method: "ping" }), contextoCon([LAB_A]))).error.code, -32600);
 comprobar("herramienta sin obligatorios: sin «required»", "required" in lista.result.tools[0].inputSchema, false);
+
+// ---------------------------------------------------------------- acciones
+const anotaciones = Object.fromEntries(lista.result.tools.map((t) => [t.name, t.annotations.readOnlyHint]));
+comprobar("las consultas se anuncian de solo lectura y las acciones no",
+  [anotaciones.ver_solicitud, anotaciones.registrar_recepcion, anotaciones.registrar_factura], [true, false, false]);
+comprobar("ver_solicitud da el id de cada artículo", (await llamar("ver_solicitud", { solicitud: "S-100" })).datos.articulos.map((a) => a.id), ["a1", "a2"]);
+
+const recepcion = await llamar("registrar_recepcion", { solicitud: "S-100", numero_albaran: " ALB-1 ", articulos: [{ articulo: "a1", cantidad: 2 }], confirmar: true });
+comprobar("recepción: registra las líneas pedidas", recepciones.at(-1), [ID_PEDIDA, "ALB-1", [{ request_item_id: "a1", cantidad: 2 }]]);
+comprobar("recepción: devuelve albarán y producto", [recepcion.datos.albaran, recepcion.datos.recibido[0].producto], ["ALB-1", "Producto a1"]);
+await llamar("registrar_recepcion", { solicitud: "S-100", todo_lo_pendiente: true, confirmar: true });
+comprobar("recepción de todo lo pendiente: solo lo que falta, sin número de albarán", recepciones.at(-1), [ID_PEDIDA, null, [{ request_item_id: "a1", cantidad: 2 }]]);
+
+const antes = recepciones.length;
+const previa = await llamar("registrar_recepcion", { solicitud: "S-100", numero_albaran: "ALB-2", todo_lo_pendiente: true });
+comprobar("recepción sin confirmar: solo resumen, con laboratorio y líneas",
+  [previa.datos.registrado, previa.datos.laboratorio, previa.datos.se_recibiria], [false, "FarBioQ", [{ producto: "Producto a1", catalogo: "CAT-a1", cantidad: 2 }]]);
+const previaFactura = await llamar("registrar_factura", { solicitud: "S-100", numero_factura: "F-9", todo_lo_recibido: true, confirmar: false });
+comprobar("factura sin confirmar: solo resumen", [previaFactura.datos.registrado, facturasNuevas.length], [false, 0]);
+const rechazos = {
+  "más unidades de las que faltan": { solicitud: "S-100", articulos: [{ articulo: "a1", cantidad: 3 }] },
+  "artículo ya recibido entero": { solicitud: "S-100", articulos: [{ articulo: "a2", cantidad: 1 }] },
+  "artículo de otra solicitud": { solicitud: "S-100", articulos: [{ articulo: "a3", cantidad: 1 }] },
+  "artículo repetido": { solicitud: "S-100", articulos: [{ articulo: "a1", cantidad: 1 }, { articulo: "a1", cantidad: 1 }] },
+  "ni artículos ni todo": { solicitud: "S-100" },
+  "artículos y todo a la vez": { solicitud: "S-100", todo_lo_pendiente: true, articulos: [{ articulo: "a1", cantidad: 1 }] },
+  "solicitud sin pedir": { solicitud: "S-pend", todo_lo_pendiente: true },
+  "solicitud sin sede": { solicitud: "S-recib", todo_lo_pendiente: true },
+  "solicitud inexistente": { solicitud: "S-nada", todo_lo_pendiente: true },
+  "cantidad cero": { solicitud: "S-100", articulos: [{ articulo: "a1", cantidad: 0 }] },
+  "lista vacía": { solicitud: "S-100", articulos: [] },
+  "campo desconocido en una línea": { solicitud: "S-100", articulos: [{ articulo: "a1", cantidad: 1, precio: 3 }] },
+  "línea sin cantidad": { solicitud: "S-100", articulos: [{ articulo: "a1" }] },
+  "artículos que no es lista": { solicitud: "S-100", articulos: "a1" },
+};
+for (const [caso, argumentos] of Object.entries(rechazos)) {
+  comprobar(`recepción rechazada: ${caso}`, (await llamar("registrar_recepcion", { ...argumentos, confirmar: true })).esError, true);
+}
+comprobar("ningún rechazo llega a registrar nada", recepciones.length, antes);
+
+await llamar("registrar_factura", { solicitud: "S-100", numero_factura: "F-1", todo_lo_recibido: true, confirmar: true });
+comprobar("factura de todo lo recibido: recibido menos facturado", facturasNuevas.at(-1),
+  [ID_PEDIDA, "F-1", [{ request_item_id: "a1", cantidad: 3 }, { request_item_id: "a2", cantidad: 2 }]]);
+await llamar("registrar_factura", { solicitud: "S-recib", numero_factura: "F-2", articulos: [{ articulo: "a3", cantidad: 3 }], confirmar: true });
+comprobar("factura parcial en solicitud recibida", facturasNuevas.at(-1), ["recib", "F-2", [{ request_item_id: "a3", cantidad: 3 }]]);
+const facturasAntes = facturasNuevas.length;
+comprobar("factura rechazada: más de lo recibido sin facturar", (await llamar("registrar_factura", { solicitud: "S-recib", numero_factura: "F-3", articulos: [{ articulo: "a3", cantidad: 4 }], confirmar: true })).esError, true);
+comprobar("factura rechazada: sin número", (await llamar("registrar_factura", { solicitud: "S-100", todo_lo_recibido: true, confirmar: true })).esError, true);
+comprobar("factura rechazada: solicitud sin pedir", (await llamar("registrar_factura", { solicitud: "S-pend", numero_factura: "F-4", todo_lo_recibido: true, confirmar: true })).esError, true);
+facturasExistentes = [{ id: "f0", invoice_number: "f-1 ", invoiced_at: "2026-11-06T09:00:00Z", invoice_url: null }];
+comprobar("factura rechazada: número ya registrado en la solicitud", (await llamar("registrar_factura", { solicitud: "S-100", numero_factura: "F-1", todo_lo_recibido: true, confirmar: true })).esError, true);
+facturasExistentes = [];
+comprobar("ningún rechazo llega a registrar factura", facturasNuevas.length, facturasAntes);
 
 // ---------------------------------------------------------------- pantalla de consentimiento
 comprobar("redirección: https sí; esquemas propios, javascript y http remoto no",

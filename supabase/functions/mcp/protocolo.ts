@@ -17,7 +17,7 @@ const ERROR_INTERNO = -32603;
 
 type TipoParametro = "string" | "integer" | "boolean";
 
-export interface Parametro {
+export interface ParametroSimple {
   type: TipoParametro;
   description: string;
   enum?: readonly string[];
@@ -26,12 +26,30 @@ export interface Parametro {
   maxLength?: number;
 }
 
+/** Lista de objetos planos (las líneas de un albarán o de una factura). */
+export interface ParametroLista {
+  type: "array";
+  description: string;
+  minItems: number;
+  maxItems: number;
+  items: {
+    type: "object";
+    properties: Readonly<Record<string, ParametroSimple>>;
+    required: readonly string[];
+    additionalProperties: false;
+  };
+}
+
+export type Parametro = ParametroSimple | ParametroLista;
+
 export interface Herramienta<Contexto> {
   name: string;
   title: string;
   description: string;
   parametros: Readonly<Record<string, Parametro>>;
   obligatorios?: readonly string[];
+  /** La herramienta cambia datos. Si falta, es de solo lectura. */
+  escribe?: boolean;
   ejecutar: (argumentos: Record<string, unknown>, contexto: Contexto) => Promise<unknown>;
 }
 
@@ -74,7 +92,29 @@ const respuestaError = (id: unknown, code: number, message: string): RespuestaRp
   error: { code, message },
 });
 
+const validarLista = (nombre: string, valor: unknown, parametro: ParametroLista): string | null => {
+  if (!Array.isArray(valor)) return `«${nombre}» tiene que ser una lista.`;
+  if (valor.length < parametro.minItems) return `«${nombre}» no puede estar vacía.`;
+  if (valor.length > parametro.maxItems) return `«${nombre}» admite como mucho ${parametro.maxItems} elementos.`;
+  const { properties, required } = parametro.items;
+  for (const [indice, elemento] of valor.entries()) {
+    const donde = `${nombre}[${indice}]`;
+    if (!esObjeto(elemento)) return `«${donde}» tiene que ser un objeto.`;
+    for (const campo of required) {
+      if (elemento[campo] === undefined || elemento[campo] === null) return `Falta «${campo}» en «${donde}».`;
+    }
+    for (const [campo, contenido] of Object.entries(elemento)) {
+      if (!Object.hasOwn(properties, campo)) return `«${campo}» no es un campo de «${donde}».`;
+      if (contenido === undefined || contenido === null) continue;
+      const problema = validarValor(`${donde}.${campo}`, contenido, properties[campo]);
+      if (problema) return problema;
+    }
+  }
+  return null;
+};
+
 const validarValor = (nombre: string, valor: unknown, parametro: Parametro): string | null => {
+  if (parametro.type === "array") return validarLista(nombre, valor, parametro);
   if (parametro.type === "string") {
     if (typeof valor !== "string") return `«${nombre}» tiene que ser un texto.`;
     if (valor.length > (parametro.maxLength ?? MAX_LONGITUD_TEXTO)) return `«${nombre}» es demasiado largo.`;
@@ -119,7 +159,14 @@ const describirHerramienta = <C>(herramienta: Herramienta<C>) => ({
     ...(herramienta.obligatorios?.length ? { required: [...herramienta.obligatorios] } : {}),
     additionalProperties: false,
   },
-  annotations: { title: herramienta.title, readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  // Las que escriben añaden registros (no borran ni pisan), pero repetirlas duplica: no son idempotentes.
+  annotations: {
+    title: herramienta.title,
+    readOnlyHint: !herramienta.escribe,
+    destructiveHint: false,
+    idempotentHint: !herramienta.escribe,
+    openWorldHint: false,
+  },
 });
 
 const resultadoTexto = (texto: string, esError = false) => ({

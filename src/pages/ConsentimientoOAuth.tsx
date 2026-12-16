@@ -235,12 +235,13 @@ const ConsentimientoOAuth: React.FC = () => {
         <ShieldCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
         <div className="space-y-2">
           <p>
-            El conector de LabFlow sirve para consultar: solicitudes, artículos por recibir, facturas
-            pendientes, proveedores y documentos.
+            El conector de LabFlow sirve para consultar solicitudes, artículos por recibir, facturas
+            pendientes, proveedores y documentos, y para registrar recepciones y facturas cuando tú
+            se lo pidas.
           </p>
           <p className="text-muted-foreground">
-            El acceso se concede con tu cuenta y con todos tus permisos en LabFlow, no solo los de
-            consulta. Autoriza únicamente aplicaciones en las que confíes.
+            El acceso se concede con tu cuenta y con todos tus permisos en LabFlow, no solo con lo
+            que ofrece el conector. Autoriza únicamente aplicaciones en las que confíes.
           </p>
         </div>
       </div>
