@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { GoogleGenAI } from "npm:@google/genai@^1.28.0";
+import { AVISO_SIN_CLAVE, extraerJson, hayProveedorDeIA, leerConIA } from "../_shared/lectura-ia.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -8,12 +8,12 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-if (!GEMINI_API_KEY) {
-  console.error("GEMINI_API_KEY is not set.");
-}
-
-const MODELOS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+// Respaldo si Claude no responde.
+const MODELOS_GEMINI = ["gemini-2.5-flash", "gemini-2.0-flash"];
+// Marca y referencia van dentro del texto que lee el modelo: se acotan y se les quitan saltos y comillas.
+const MAX_LARGO_DE_CAMPO = 120;
+const campoSeguro = (valor: unknown): string =>
+  String(valor ?? "").replace(/[\p{Cc}"`]/gu, " ").replace(/\s+/g, " ").trim().slice(0, MAX_LARGO_DE_CAMPO);
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -21,16 +21,14 @@ serve(async (req) => {
   }
 
   try {
-    if (!GEMINI_API_KEY) {
-      return new Response(JSON.stringify({
-        error: "Falta GEMINI_API_KEY en los secretos de Supabase. Un administrador debe configurarla."
-      }), {
+    if (!hayProveedorDeIA()) {
+      return new Response(JSON.stringify({ error: AVISO_SIN_CLAVE }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
-    // Solo con sesión: cada llamada gasta cuota de Gemini.
+    // Solo con sesión: cada llamada gasta cuota de IA.
     const authClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_ANON_KEY") ?? "",
@@ -44,8 +42,9 @@ serve(async (req) => {
       });
     }
 
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-    const { brand, catalogNumber } = await req.json();
+    const cuerpo = await req.json();
+    const brand = campoSeguro(cuerpo?.brand);
+    const catalogNumber = campoSeguro(cuerpo?.catalogNumber);
 
     if (!brand || !catalogNumber) {
       return new Response(JSON.stringify({
@@ -74,37 +73,14 @@ serve(async (req) => {
       Do not include any other text or explanation outside of the JSON object.
     `;
 
-    let lastError: unknown = null;
-    let responseText = "";
+    const responseText = await leerConIA({
+      etiqueta: "fetch-product-details",
+      prompt,
+      buscarEnWeb: true,
+      modelosGemini: MODELOS_GEMINI,
+    });
 
-    for (const model of MODELOS) {
-      try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: prompt,
-          config: {
-            tools: [{ googleSearch: {} }],
-          },
-        });
-        responseText = response.text ?? "";
-        if (responseText.trim()) break;
-      } catch (err) {
-        lastError = err;
-        console.error(`[fetch-product-details] Modelo ${model} falló:`, err);
-      }
-    }
-
-    if (!responseText.trim()) {
-      const msg =
-        lastError instanceof Error
-          ? lastError.message
-          : "Gemini no devolvió respuesta.";
-      throw new Error(msg);
-    }
-
-    const jsonMatch = responseText.match(/```json\s*([\s\S]*?)\s*```/);
-    const jsonString = jsonMatch ? jsonMatch[1].trim() : responseText.trim();
-    const details = JSON.parse(jsonString);
+    const details = JSON.parse(extraerJson(responseText));
 
     const normalizedDetails = {
         product_name: details.product_name || 'Producto No Encontrado',

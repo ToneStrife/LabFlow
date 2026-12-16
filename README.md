@@ -94,9 +94,11 @@ npm run deploy       # gh-pages → dist
 Migraciones SQL: `supabase/migrations/`.  
 Edge function de push: `supabase functions deploy send-notification`.
 
+Lectura de presupuestos, etiquetas y fichas con IA (Claude, con Gemini de respaldo): ver [docs/lectura-con-ia.md](docs/lectura-con-ia.md).
+
 ---
 
 ## Docs
 
 - [Cómo funciona LabFlow](docs/COMO-FUNCIONA.md) — guía de usuario visual
-- [Conector MCP](docs/conector-mcp.md) — consultar LabFlow desde Claude (solo lectura)
+- [Conector MCP](docs/conector-mcp.md) — consultar LabFlow desde Claude y registrar recepciones y facturas

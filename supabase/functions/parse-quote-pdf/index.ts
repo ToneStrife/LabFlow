@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { GoogleGenAI } from "npm:@google/genai@^1.28.0";
+import { AVISO_SIN_CLAVE, extraerJson, hayProveedorDeIA, leerConIA } from "../_shared/lectura-ia.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,8 +10,8 @@ const corsHeaders = {
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_ITEMS = 50;
-// «gemini-flash-latest» apunta siempre al Flash vigente: si Google retira un modelo concreto, no se rompe la lectura.
-const MODELOS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"];
+// Respaldo si Claude no responde. «gemini-flash-latest» apunta siempre al Flash vigente.
+const MODELOS_GEMINI = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"];
 
 const ALLOWED_MIMES = new Set([
   "application/pdf",
@@ -21,11 +21,6 @@ const ALLOWED_MIMES = new Set([
   "image/webp",
   "image/gif",
 ]);
-
-const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-if (!GEMINI_API_KEY) {
-  console.error("GEMINI_API_KEY is not set.");
-}
 
 interface ParsedQuoteItem {
   productName: string;
@@ -74,17 +69,6 @@ function normalizeItem(raw: Record<string, unknown>): ParsedQuoteItem | null {
   };
 }
 
-function extractJsonString(text: string): string {
-  const fenced = text.match(/```json\s*([\s\S]*?)\s*```/);
-  if (fenced) return fenced[1].trim();
-  const objStart = text.indexOf("{");
-  const arrStart = text.indexOf("[");
-  if (objStart === -1 && arrStart === -1) return text.trim();
-  const start =
-    arrStart !== -1 && (objStart === -1 || arrStart < objStart) ? arrStart : objStart;
-  return text.slice(start).trim();
-}
-
 function normalizeMime(mimeType: unknown): string {
   const mime = String(mimeType || "application/pdf").toLowerCase().trim();
   if (mime === "image/jpg") return "image/jpeg";
@@ -97,17 +81,12 @@ serve(async (req) => {
   }
 
   try {
-    if (!GEMINI_API_KEY) {
-      return new Response(
-        JSON.stringify({
-          error:
-            "GEMINI_API_KEY no está configurada en el servidor. Un administrador debe añadirla en los secretos de Supabase.",
-        }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    if (!hayProveedorDeIA()) {
+      return new Response(JSON.stringify({ error: AVISO_SIN_CLAVE }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
-
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
     const authClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
@@ -198,42 +177,16 @@ Si no encuentras ningún producto, devuelve { "items": [] }.
 No incluyas texto fuera del JSON.
 `;
 
-    let lastError: unknown = null;
-    let responseText = "";
+    const responseText = await leerConIA({
+      etiqueta: "parse-quote-pdf",
+      prompt,
+      adjuntos: [{ mimeType, data: fileBase64 }],
+      modelosGemini: MODELOS_GEMINI,
+    });
 
-    for (const model of MODELOS) {
-      try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { inlineData: { mimeType, data: fileBase64 } },
-                { text: prompt },
-              ],
-            },
-          ],
-        });
-        responseText = response.text ?? "";
-        if (responseText.trim()) break;
-      } catch (err) {
-        lastError = err;
-        console.error(`[parse-quote-pdf] Modelo ${model} falló:`, err);
-      }
-    }
-
-    if (!responseText.trim()) {
-      const msg =
-        lastError instanceof Error
-          ? lastError.message
-          : "Gemini no devolvió respuesta al analizar el presupuesto.";
-      throw new Error(msg);
-    }
-
-    const jsonString = extractJsonString(responseText);
-    const parsed = JSON.parse(jsonString) as { items?: unknown[] };
-    const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+    // Se acepta tanto { items: [...] } como la lista suelta.
+    const parsed = JSON.parse(extraerJson(responseText)) as { items?: unknown[] } | unknown[];
+    const rawItems = Array.isArray(parsed) ? parsed : Array.isArray(parsed.items) ? parsed.items : [];
 
     const items: ParsedQuoteItem[] = [];
     for (const raw of rawItems.slice(0, MAX_ITEMS)) {
