@@ -93,12 +93,15 @@ const ref = (col: number, row: number, abs = false) => (abs ? `$${colLetter(col)
 export const sheetName = (name: string): string =>
   (name.replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim() || "Panel").slice(0, 31);
 
-/** Decimales de los volúmenes de la hoja (µL). */
-const DECIMALS = 2;
+/**
+ * Decimales de los volúmenes de la hoja (µL). Tres, para que los volúmenes de
+ * menos de 1 µL salgan exactos: 1:800 en 100 µL son 0,125 µL, no 0,13.
+ */
+const DECIMALS = 3;
 const round = (v: number) => Math.round(v * 10 ** DECIMALS) / 10 ** DECIMALS;
 /**
  * Fórmula de un volumen, redondeada en la propia fórmula y con formato General:
- * así un entero sale «1» y un decimal «0,13». El formato «0.##» dejaba la coma
+ * así un entero sale «1» y un decimal «0,125». El formato «0.##» dejaba la coma
  * colgando («1,») en los Excel que usan coma decimal.
  */
 const formula = (cell: Cell, f: string, result: number) => {

@@ -365,11 +365,14 @@ export const SB_DEFAULT_UL = 5;
 export const isBrilliantDye = (fluorName: string | null | undefined): boolean =>
   /^(bv|buv|bb)\s?\d|^brilliant\s/i.test((fluorName ?? "").trim());
 
-/** µL con hasta 2 decimales, sin ceros de relleno. */
+/** Decimales con los que se enseña un volumen: los de menos de 1 µL tienen que salir exactos (0,125, no 0,13). */
+export const UL_DECIMALS = 3;
+
+/** µL con hasta 3 decimales, sin ceros de relleno. */
 export const fmtUl = (v: number | null | undefined): string =>
   v === null || v === undefined || !Number.isFinite(v)
     ? "—"
-    : (Math.round(v * 100) / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+    : v.toLocaleString("es-ES", { maximumFractionDigits: UL_DECIMALS });
 
 // --------------------------------------------------------------- diluciones
 /** Dilución usada con un anticuerpo en otro panel guardado. */
