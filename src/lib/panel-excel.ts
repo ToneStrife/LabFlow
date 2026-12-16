@@ -93,11 +93,23 @@ const ref = (col: number, row: number, abs = false) => (abs ? `$${colLetter(col)
 export const sheetName = (name: string): string =>
   (name.replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim() || "Panel").slice(0, 31);
 
-const round = (v: number) => Math.round(v * 1e6) / 1e6;
+/** Decimales de los volúmenes de la hoja (µL). */
+const DECIMALS = 2;
+const round = (v: number) => Math.round(v * 10 ** DECIMALS) / 10 ** DECIMALS;
+/**
+ * Fórmula de un volumen, redondeada en la propia fórmula y con formato General:
+ * así un entero sale «1» y un decimal «0,13». El formato «0.##» dejaba la coma
+ * colgando («1,») en los Excel que usan coma decimal.
+ */
 const formula = (cell: Cell, f: string, result: number) => {
-  cell.value = { formula: f, result: round(result) };
-  cell.numFmt = "0.##";
+  cell.value = { formula: `ROUND(${f},${DECIMALS})`, result: round(result) };
+  cell.numFmt = "General";
 };
+/** Alto (en puntos) de una fila normal y de cada carácter de un rótulo girado 90°. */
+const ROW_PT = 15;
+const VERTICAL_CHAR_PT = 6.5;
+/** Caracteres que caben por unidad de ancho de columna en la letra de las notas. */
+const NOTE_CHARS_PER_WIDTH = 1.1;
 
 interface Line {
   detector: string;
@@ -292,7 +304,13 @@ export const addPanelSheet = (wb: Workbook, input: PanelExcelInput): Worksheet =
     const first = lines[0].blockStart;
     const last = lines[lines.length - 1].blockEnd;
     const laserCell = ws.getCell(first, off + C.laser);
-    laserCell.value = `${laser} (${laserNm.get(laser) ?? ""})`;
+    const laserLabel = `${laser} (${laserNm.get(laser) ?? ""})`;
+    laserCell.value = laserLabel;
+    // El rótulo va girado: con pocas filas no cabe, así que se les da más alto.
+    const rowPt = Math.ceil((laserLabel.length * VERTICAL_CHAR_PT + 8) / (last - first + 1));
+    if (rowPt > ROW_PT) {
+      for (let r = first; r <= last; r++) ws.getRow(r).height = Math.max(ws.getRow(r).height ?? 0, rowPt);
+    }
     laserCell.font = { bold: true, size: 11 };
     laserCell.alignment = { textRotation: 90, horizontal: "center", vertical: "middle" };
     laserCell.fill = laserFill(laser);
@@ -491,6 +509,7 @@ export const addPanelSheet = (wb: Workbook, input: PanelExcelInput): Worksheet =
 
   // Notas: leyenda y reactivos que van fuera de los mixes (viabilidad, bloqueo previo)
   let noteRow = B + 2;
+  const noteWidth = [9, 21, 15, 9, 11].reduce((a, b) => a + b, 0) + 13 * Math.max(M, 1);
   const note = (text: string, fill?: string) => {
     const c = ws.getCell(noteRow, labC1);
     c.value = text;
@@ -498,6 +517,9 @@ export const addPanelSheet = (wb: Workbook, input: PanelExcelInput): Worksheet =
     c.alignment = { vertical: "middle", indent: 1, wrapText: true };
     if (fill) c.fill = solid(fill);
     ws.mergeCells(noteRow, labC1, noteRow, lastMixCol);
+    // Excel no ajusta solo el alto de una celda combinada: se calcula por líneas.
+    const lines = text.split("\n").reduce((n, t) => n + Math.max(1, Math.ceil(t.length / (noteWidth * NOTE_CHARS_PER_WIDTH))), 0);
+    ws.getRow(noteRow).height = Math.max(ROW_PT, lines * ROW_PT);
     noteRow++;
   };
   note("Celdas amarillas: se pueden cambiar; el resto se recalcula solo.", INPUT_FILL);
