@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { GoogleGenAI } from "npm:@google/genai@^1.28.0";
+import { AVISO_SIN_CLAVE, extraerJson, hayProveedorDeIA, leerConIA } from "../_shared/lectura-ia.ts";
 
 // Lee la etiqueta de un vial de anticuerpo (foto) y devuelve lo que trae impreso:
 // marcador, clon, conjugado, proveedor, referencia, lote y caducidad.
@@ -16,17 +16,10 @@ const corsHeaders = {
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGENES = 10;
-const MODELOS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-flash-latest"];
+// Respaldo si Claude no responde.
+const MODELOS_GEMINI = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-flash-latest"];
 const REINTENTOS_POR_MODELO = 2;
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const esTransitorio = (err: unknown) => {
-  const status = (err as { status?: number })?.status;
-  return status === 503 || status === 429;
-};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -38,13 +31,6 @@ function limpio(value: unknown): string | null {
   if (value == null) return null;
   const s = String(value).trim();
   return s.length > 0 && s.toLowerCase() !== "null" ? s : null;
-}
-
-function extractJsonString(text: string): string {
-  const fenced = text.match(/```json\s*([\s\S]*?)\s*```/);
-  if (fenced) return fenced[1].trim();
-  const start = text.indexOf("{");
-  return start === -1 ? text.trim() : text.slice(start).trim();
 }
 
 /** Fecha impresa -> YYYY-MM-DD. Si solo trae mes y año, se toma el último día del mes. */
@@ -77,9 +63,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    if (!GEMINI_API_KEY) {
-      return json({ error: "GEMINI_API_KEY no está configurada en el servidor." }, 500);
-    }
+    if (!hayProveedorDeIA()) return json({ error: AVISO_SIN_CLAVE }, 500);
 
     const authClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
@@ -151,43 +135,15 @@ Reglas:
 No incluyas texto fuera del JSON.
 `;
 
-    let lastError: unknown = null;
-    let responseText = "";
-    for (const model of MODELOS) {
-      for (let intento = 0; intento <= REINTENTOS_POR_MODELO; intento++) {
-        try {
-          const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-          const response = await ai.models.generateContent({
-            model,
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  ...imagenes.map((i) => ({ inlineData: { mimeType: i.mimeType, data: i.data } })),
-                  { text: prompt },
-                ],
-              },
-            ],
-          });
-          responseText = response.text ?? "";
-          break;
-        } catch (err) {
-          lastError = err;
-          console.error(`[parse-vial-label] Modelo ${model} falló (intento ${intento + 1}):`, err);
-          if (!esTransitorio(err) || intento === REINTENTOS_POR_MODELO) break;
-          await esperar(1500 * (intento + 1));
-        }
-      }
-      if (responseText.trim()) break;
-    }
+    const responseText = await leerConIA({
+      etiqueta: "parse-vial-label",
+      prompt,
+      adjuntos: imagenes,
+      modelosGemini: MODELOS_GEMINI,
+      reintentosGemini: REINTENTOS_POR_MODELO,
+    });
 
-    if (!responseText.trim()) {
-      throw new Error(
-        lastError instanceof Error ? lastError.message : "No se pudo leer la etiqueta."
-      );
-    }
-
-    const raw = JSON.parse(extractJsonString(responseText)) as Record<string, unknown>;
+    const raw = JSON.parse(extraerJson(responseText)) as Record<string, unknown>;
     const expiresRaw = limpio(raw.expiresAt);
 
     return json({
