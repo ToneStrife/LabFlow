@@ -99,3 +99,4 @@ Edge function de push: `supabase functions deploy send-notification`.
 ## Docs
 
 - [Cómo funciona LabFlow](docs/COMO-FUNCIONA.md) — guía de usuario visual
+- [Conector MCP](docs/conector-mcp.md) — consultar LabFlow desde Claude (solo lectura)
