@@ -46,14 +46,14 @@ const CODIGO_EXCEPCION_PROPIA = "P0001";
 const CODIGO_SIN_PERMISO = "42501";
 
 /** Como `exigir`, pero los rechazos que la persona puede entender le llegan tal cual. */
-const exigirAccion = <T>(resultado: { data: T | null; error: ErrorDeConsulta | null }, que: string): T => {
+export const exigirAccion = <T>(resultado: { data: T | null; error: ErrorDeConsulta | null }, que: string): T => {
   const { error } = resultado;
   if (error?.code === CODIGO_EXCEPCION_PROPIA) throw new ErrorDeHerramienta(error.message);
   if (error?.code === CODIGO_SIN_PERMISO) throw new ErrorDeHerramienta(`${que}: tu cuenta no tiene permiso para hacerlo.`);
   return exigir(resultado, que);
 };
 
-const exigir = <T>(resultado: { data: T | null; error: ErrorDeConsulta | null }, que: string): T => {
+export const exigir = <T>(resultado: { data: T | null; error: ErrorDeConsulta | null }, que: string): T => {
   if (resultado.error) throw new Error(`${que}: ${resultado.error.message}`);
   return resultado.data as T;
 };
@@ -71,7 +71,7 @@ export const clienteDeUsuario = (url: string, claveAnon: string, token: string, 
   });
 
 // deno-lint-ignore no-explicit-any
-type Fila = Record<string, any>;
+export type Fila = Record<string, any>;
 
 const aSolicitud = (fila: Fila): Solicitud => {
   const direccion = Array.isArray(fila.shipping_address) ? fila.shipping_address[0] : fila.shipping_address;
@@ -102,7 +102,7 @@ type Consulta = any;
  * La consulta tiene que venir ordenada por algo único para que las páginas no
  * se pisen.
  */
-const leerTodo = async (construir: () => Consulta, que: string): Promise<Fila[]> => {
+export const leerTodo = async (construir: () => Consulta, que: string): Promise<Fila[]> => {
   const filas: Fila[] = [];
   for (let desde = 0; desde < MAX_FILAS; desde += TAMANO_PAGINA) {
     const pagina = exigir<Fila[]>(await construir().range(desde, desde + TAMANO_PAGINA - 1), que);
@@ -112,7 +112,7 @@ const leerTodo = async (construir: () => Consulta, que: string): Promise<Fila[]>
   return filas;
 };
 
-const trocear = <T>(lista: readonly T[], tamano: number): T[][] => {
+export const trocear = <T>(lista: readonly T[], tamano: number): T[][] => {
   const trozos: T[][] = [];
   for (let i = 0; i < lista.length; i += tamano) trozos.push(lista.slice(i, i + tamano));
   return trozos;

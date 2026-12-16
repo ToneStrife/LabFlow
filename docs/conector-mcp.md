@@ -2,8 +2,9 @@
 
 Permite consultar LabFlow desde Claude (u otro cliente MCP) sin abrir la web:
 solicitudes y su fase, artículos por recibir, recibidos sin factura, proveedores
-y documentos. Además puede **registrar recepciones y facturas**; no borra ni
-corrige nada.
+y documentos. Además puede **registrar recepciones y facturas**. De CryoVault
+consulta congeladores, cajas y muestras, y puede **dar de alta muestras** en una
+caja. No borra ni corrige nada.
 
 ## Cómo funciona
 
@@ -68,6 +69,46 @@ corrige nada.
 - **Deshacer.** Borrar un albarán o una factura, o corregir cantidades, solo
   desde la web.
 
+### CryoVault
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `cryovault_listar_congeladores` | Congeladores con temperatura, ubicación, cajas y celdas ocupadas y libres |
+| `cryovault_listar_cajas` | Cajas con su congelador, tamaño y sitio libre; filtro por congelador y texto |
+| `cryovault_ver_caja` | Contenido de una caja: muestras con su posición, las que están fuera en uso y las posiciones libres |
+| `cryovault_buscar_muestras` | Muestras por código, paciente, sujeto, proyecto, tipo, subtipo o notas, con su congelador, caja y posición |
+| `cryovault_guardar_muestras` | **Acción.** Da de alta una lista de muestras en una caja existente o creada en el momento, y decide la celda de cada una |
+
+- **Quién puede.** Lo mismo que en la web: `cryovault.view` para consultar y
+  `cryovault.manage` para dar de alta, y solo en laboratorios con la función
+  `cryovault`. Lo decide la base de datos (`cv_can` en las políticas de las
+  tablas `cv_*`); sin permiso, las consultas salen vacías.
+- **Colocación.** La muestra que trae `posicion` (por ejemplo `A3`) la
+  conserva; las demás ocupan las celdas libres en el orden de la lista, por
+  filas (lo habitual) o por columnas. Si no caben, una celda está ocupada o hay
+  un código repetido en la lista, no se guarda nada. Hasta 200 muestras por
+  llamada.
+- **Caja nueva.** Con `crear_caja` hay que decir el congelador; el tamaño, si
+  no se indica, es el habitual del laboratorio. La caja queda sin zona asignada:
+  se coloca en su balda desde la web.
+- **Confirmación en dos pasos**, como las otras acciones: sin `confirmar`
+  devuelve el reparto (caja y posición de cada muestra) y no guarda.
+- **Códigos repetidos.** La base de datos no impide dos muestras con el mismo
+  código (la web tampoco). El conector avisa en el resumen si alguno ya existe,
+  pero no lo bloquea.
+- **Dos pasos sin transacción.** La caja y las muestras son dos inserciones.
+  Las muestras entran todas o ninguna; si fallan tras crear la caja, la caja
+  queda vacía y el mensaje dice cómo reintentar. Como en la web, no hay candado
+  en la base de datos si dos personas llenan la misma celda a la vez; lo
+  cerraría un índice único por caja y celda (no está hecho).
+- **Un laboratorio cada vez.** Las políticas de CryoVault dejan ver a la vez
+  todos los laboratorios de la persona; el conector filtra además por el
+  laboratorio elegido (`lab_id`) en cada consulta.
+- **Cajas que no admiten altas.** Las archivadas, las que están fuera del
+  congelador en uso y las de más de 26 filas o 50 columnas.
+- **Lo que no hace.** Sacar, devolver, mover, editar o borrar muestras, ni
+  crear congeladores o racks: solo desde la web.
+
 «Por recibir» y «sin facturar» se calculan con la misma regla que el panel de la
 web (`src/hooks/use-pending-items.ts`, `use-pending-invoices.ts`); la copia del
 servidor está en `supabase/functions/mcp/pendientes.ts`. Si cambia una, cambiar
@@ -121,7 +162,7 @@ para construir los enlaces a las fichas de la web.
 ## Comprobaciones
 
 ```bash
-# Lógica (protocolo, cálculo de pendientes, herramientas), sin base de datos:
+# Lógica (protocolo, cálculo de pendientes, colocación en cajas, herramientas), sin base de datos:
 node --experimental-strip-types scripts/probar-mcp.mjs
 
 # Tras desplegar: sin token debe dar 401 con WWW-Authenticate…
@@ -136,7 +177,7 @@ con la dirección de la función.
 
 ## Límites conocidos
 
-- **El token vale más que el conector.** El conector solo ofrece consultas y dos
+- **El token vale más que el conector.** El conector solo ofrece consultas y tres
   acciones, pero el token que recibe la aplicación es un token normal de la persona: quien lo
   tuviera podría llamar a la API de Supabase con todos sus permisos, también los
   de escritura. Lo guarda Anthropic, no el modelo. Para cerrarlo del todo habría

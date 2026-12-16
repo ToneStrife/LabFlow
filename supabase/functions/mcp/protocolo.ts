@@ -15,7 +15,7 @@ const ERROR_METODO_DESCONOCIDO = -32601;
 const ERROR_PARAMETROS = -32602;
 const ERROR_INTERNO = -32603;
 
-type TipoParametro = "string" | "integer" | "boolean";
+type TipoParametro = "string" | "integer" | "number" | "boolean";
 
 export interface ParametroSimple {
   type: TipoParametro;
@@ -123,8 +123,11 @@ const validarValor = (nombre: string, valor: unknown, parametro: Parametro): str
     }
     return null;
   }
-  if (parametro.type === "integer") {
-    if (typeof valor !== "number" || !Number.isInteger(valor)) return `«${nombre}» tiene que ser un número entero.`;
+  if (parametro.type === "integer" || parametro.type === "number") {
+    const entero = parametro.type === "integer";
+    if (typeof valor !== "number" || !(entero ? Number.isInteger(valor) : Number.isFinite(valor))) {
+      return `«${nombre}» tiene que ser un número${entero ? " entero" : ""}.`;
+    }
     if (parametro.minimum !== undefined && valor < parametro.minimum) return `«${nombre}» no puede ser menor que ${parametro.minimum}.`;
     if (parametro.maximum !== undefined && valor > parametro.maximum) return `«${nombre}» no puede ser mayor que ${parametro.maximum}.`;
     return null;

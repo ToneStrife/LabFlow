@@ -237,7 +237,8 @@ const ConsentimientoOAuth: React.FC = () => {
           <p>
             El conector de LabFlow sirve para consultar solicitudes, artículos por recibir, facturas
             pendientes, proveedores y documentos, y para registrar recepciones y facturas cuando tú
-            se lo pidas.
+            se lo pidas. Si tu laboratorio usa CryoVault, también para consultar sus congeladores,
+            cajas y muestras y dar de alta muestras nuevas.
           </p>
           <p className="text-muted-foreground">
             El acceso se concede con tu cuenta y con todos tus permisos en LabFlow, no solo con lo
